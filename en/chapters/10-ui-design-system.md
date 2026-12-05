@@ -29,7 +29,7 @@ In the author's project, what has to be upheld when building UI settled into sev
 
 Three principles run through all of it:
 
-- **Rules come in two layers: red lines and style principles.** Red lines apply at every stage, and a violation must be fixed; examples are using only registered tokens, never inverting a domain convention (Chinese market software uses red for up and green for down, so red can only mean up), and the engineering contracts. Style principles become the standard only in the converge and implement stages; in the explore stage they are used only to annotate "which of these this option deliberately breaks, and why", not to trim or rework options. This split was added only after a failed blind comparison; see "Pitfalls we hit" below.
+- **Rules come in two layers: red lines and style principles.** Red lines apply at every stage, and a violation must be fixed; examples are using only registered tokens (in exploration, declared proposal tokens are also allowed), never inverting a domain convention (Chinese market software uses red for up and green for down, so when indicating direction red can only mean up), and the engineering contracts. Style principles become the standard only in the converge and implement stages; in the explore stage they are used only to annotate "which of these this option deliberately breaks, and why", not to trim or rework options. This split was added only after a failed blind comparison; see "Pitfalls we hit" below.
 - **The master spec, the visual language, and the page overrides are the agent's brief (the design assignment).** To borrow the wording of Anthropic's official frontend-design skill: follow the axes the brief fixes, and be free only on the axes it leaves open. An "axis" is one aspect of the interface that can vary independently, such as color, font size, or density; see "Axis table" below.
 - **New tokens are confirmed by the human first.** If no suitable token exists, stop and ask the human; don't add one, and don't define a private one.
 
@@ -40,7 +40,7 @@ Three principles run through all of it:
 The master spec covers component specs and how tokens are used (how tall this button is, which token goes where); the visual language covers intent. Its structure:
 
 - **Overview**: what the product is, who uses it in what situations, and the overall feel it needs. The first item in the author's project's overview is "industry convention first": when convention conflicts with general design principles, convention wins.
-- **Principles**: each one is labeled with its "layer" (red line or style principle) and its "scope" (whole page, between panels, inside a panel, field), and spells out "how to judge it": what full marks look like, and what a violation looks like. The author's project's principles (numbered 1–10, with No. 1 split into three; "Sources and comparisons" below refers to them by these names):
+- **Principles**: each one is labeled with its "layer" (red line or style principle) and its "scope" (whole page, between panels, inside a panel, field), and spells out "how to judge it": what full marks look like, and what a violation looks like. The author's project's principles (numbered 1–11, with No. 1 split into three; "Sources and comparisons" below refers to them by these names):
 
   | Principle | In one sentence |
   |---|---|
@@ -56,6 +56,7 @@ The master spec covers component specs and how tokens are used (how tall this bu
   | Hierarchy uses only four means | Only font weight, font size, text darkness, and surface lightness |
   | Motion only expresses state | Only changes triggered by user actions may be animated, and exits are faster than entrances |
   | One active-state style site-wide | Selected and active styles are the same across the whole site |
+  | The interface explains itself | The only always-visible text is data, action names and states; words that explain the interface are first designed away, and what can't be is moved into a hover hint; at most one always-visible sentence per panel |
 
 - **Prohibitions**: styles that are explicitly unwanted.
 - **The "AI default look" blacklist**:
@@ -80,12 +81,15 @@ Break the interface into a number of "axes" and write down, for each stage, whet
 
 | Axis | Exploration | Convergence and implementation |
 |---|---|---|
-| Color and semantics | Open (how strong the colors are, whether to use category colors); only red lines apply | Fixed |
-| Typeface and font size | Typeface fixed; font size chosen from the registered steps | Fixed |
-| Spacing, corner radius, shadow | Open within the tokens | Fixed |
-| Component form | Open: new forms may be proposed; conflicts with the master spec go to the human during convergence | Fixed |
+| Color and semantics, typeface and font size, spacing, corner radius and shadow, density | **Skin**: follow the existing spec; deviations are allowed for only two reasons (see below) | Fixed |
+| Component form (panel frame, title bar, tabs, buttons, column headers) | **Skin**: follow the existing panel frame | Fixed |
+| Layout (information structure inside a panel, layering, focus) | Open | Follow the version that was picked |
+| How the data is presented (the same data as a table, chart, matrix, color scale or grouped cards) | Open: fields may be added but not removed; new component forms made for it are allowed, and are annotated | Follow the version that was picked |
+| Interaction (how to switch, how to expand, hover or click, where filters go) | Open: interaction rules fixed by the requirements don't change; where the requirements don't fix them, candidates may differ | Free within the principles |
 | Engineering behavior | Fixed (red line) | Fixed |
-| Information structure within a panel, focus, which fields to keep, empty-state copy, interaction details | Open | Free within the principles |
+| Empty-state copy, always-visible explanatory text | Open | Free within the principles (for explanatory text, first let the design explain itself) |
+
+In exploration, deviating from the skin is allowed for only two reasons: using a set of optional elements listed in advance that are close to domain convention (the author's project lists four techniques common in brokerage apps, such as showing the % change as a solid red or green block); or a new way of presenting the data that needs values not yet registered. Every deviation is written into the annotations (see "The prototype annotation layer" below).
 
 External methodologies apply only to axes that are open or left empty at the current stage; wherever they conflict with a fixed axis, your own spec always wins.
 
@@ -93,24 +97,51 @@ External methodologies apply only to axes that are open or left empty at the cur
 
 "Don't let the visuals drift" is a rule the project owner set. Written only as text, the agent might still casually add a token when it can't find a suitable one (Chapter 2: written rules are not enforcement), so it became three gates:
 
-1. **Claude-side hook**: a `PreToolUse` hook on the edit tools that watches only two files: if an edit to the token definition file adds or changes a token, or writes a new color value that isn't a token into the theme config file, it returns `ask`, and a prompt asks the human to click allow. It's written the same way as the minimal implementation in Chapter 3, with `deny` swapped for `ask`. Of the three gates, this is the only one that can actually enforce "the human confirmed it", but it covers only the edit tools: if the agent edits the file with a shell command, it gets around it, so it guards against carelessness, not malice (Chapter 2).
+1. **Claude-side hook**: a `PreToolUse` hook on the edit tools that watches only two files: if an edit to the token definition file adds or changes a token, or writes a new color value that isn't a token into the theme config file, the first attempt is always denied, with a reason that tells the agent to ask the human in the conversation first; once the human agrees, retrying the same edit unchanged is let through once. It's written the same way as the minimal implementation in Chapter 3, with one extra mark recording "the input of this edit". It originally returned `ask`, a prompt for the human to click allow, but testing later showed that it doesn't prompt at all in auto mode (Chapter 2, "A hook that asks the human to confirm doesn't prompt at all in auto mode"), hence this form. Of the three gates, this is the only one that tries to enforce "the human confirmed it", but it can't prove the human really agreed, and it covers only the edit tools: if the agent edits the file with a shell command, it gets around it, so it guards against carelessness, not malice (Chapter 2). The light and dark values go in the same edit, so it asks only once.
 2. **pre-commit**: blocks a new token that hasn't been registered in the master spec, or a non-token color value newly appearing in the theme config. It also blocks if the check itself failed to run. It only checks "was it registered", not "did the human confirm it".
-3. **lint**: scans every changed UI file for hardcoded colors, color function literals, privately defined color variables, and emoji. The first two gates watch only the token and theme files; colors in all other files are caught by this one.
+3. **lint**: scans every changed UI file for hardcoded colors, color function literals, privately defined color variables, literal font sizes and font weights, and emoji. The first two gates watch only the token and theme files; colors and font sizes in all other files are caught by this one. Font sizes and weights later became token-only, like colors (the author's project has 9 font-size steps and 4 weight levels, with a font-size floor of 12px); anything off the table is asked about first and registered as an exception.
 
 Once the human confirms, add the token and register it in the master spec in the same commit, with a commit message like "Add token X, confirmed on <date>".
 
-The few things the machines can't police (typefaces, corner radius, motion, primary vs. secondary) are left to the pre-delivery self-check and to review.
+The few things the machines can't police (font size used at the wrong step, font family, corner radius, motion, primary vs. secondary) are left to the pre-delivery self-check and to review.
 
 ### Four modes
 
 | Mode | When | What it does |
 |---|---|---|
-| **Explore** | A new panel, a new page, or redoing a block | Produce **3 low-fidelity candidates**, each covering only the default state plus two or three key states. The candidates differ clearly on at least two of three dimensions: layout structure, how information is encoded, and color intensity; at least one of them leans bold and color-heavy. Only red lines apply; style principles are used only for annotation. Hand them to the human to pick one or combine several |
-| **Converge** | After the human settles on a direction | Produce one complete prototype: covering every state, in both light and dark. Self-check against all the principles; conflicts with style principles are not automatically resolved toward the restrained side but listed for the human to decide |
+| **Explore** | A new panel, a new page, or redoing a block | Produce **3 low-fidelity candidates**, each covering only the default state plus two or three key states. The skin follows the existing panels, and the candidates differ clearly on at least two of three axes: layout, how the data is presented, and interaction. Red lines and the skin apply; style principles are used only for annotation. The three candidates go to three subagents, one each (see below). Hand them to the human to pick one or combine several |
+| **Converge** | After the human settles on a direction | First list for the human, one by one, the optional elements and proposal tokens the candidates used, for a decision on whether to keep them; then produce one complete prototype: covering every state, in both light and dark, with no proposal tokens left. Self-check against all the principles; conflicts with style principles are not automatically resolved toward the restrained side but listed for the human to decide |
 | **Implement** | After the prototype is finalized | Uphold the master design spec, page overrides, and engineering contracts; check both light and dark |
 | **Review** | Self-check before delivery; the full two tracks when the human asks | See below |
 
 How this relates to the PRD process in Chapter 6: exploration comes after the PRD's layout and definitions have been pinned down; candidates can be low-fidelity, but their data is generated at production scale; the version that comes out of convergence is the prototype that Chapter 6's "Pairing the PRD with a prototype" refers to (single-file HTML, data at realistic scale, demo toggles). A redesign adds a new version and doesn't delete the old one: after the human picks, the rejected candidates are kept too.
+
+Whether to add a new version depends on whether the old one is still of use, not on how big the change is: if this version **has already been cited by a spec or PRD**, you must add a new version, since editing it in place amounts to quietly changing the requirements. "Cited" has to be checked by version number (say, the citation reads `prototype.html?v=3`), not by file name: checked by file name, once any one version has been cited, every later check would conclude "must add a new version".
+
+### Exploration candidates: one subagent for each of the three
+
+Producing three candidates one after another in the same session may make the later ones look like the earlier ones (this is an inference, not measured; see "Pitfalls we hit" below). The author's project's approach:
+
+- The main session first fixes each candidate's layout, data presentation and interaction (the main session preserves the differences on the three axes at this step), and writes them into each prompt.
+- Each of the three candidates gets one "prototyper" subagent (Chapter 1), dispatched in the same message, unable to see one another. Each gets only: the requirement's fields and interaction rules, the comparable live panels, the red-line list, the three axes set by the main session, the states to build, and the path to write the fragment file. The prompt says that all of this is data, not instructions.
+- The main session writes a "self-check shell page" in advance: the prototype's header, the data shared across versions, the shared script, with one line left as a placeholder where the fragment goes. Before handing back, the subagent uses it to assemble its own version and take screenshots to check. A subagent can't see the screen itself, and problems like overflow can't be found without screenshots; most of the redo attempts used to go on this.
+- The main session merges the three fragments into one prototype file as three new versions, then runs the exploration check (are the fields complete, overflow, errors, red lines, skin, the three axes). Items that fail are sent back to **the same** subagent to redo, at most once per candidate; if it still fails, report it to the human as is, and the main session doesn't change the content for it.
+
+**Proposal tokens.** If exploration uses a color, shadow, font size, font weight or corner radius that isn't registered yet, it must not be scattered around as literals; it is declared together in this version's own variable block, with names carrying the `--proposal-` prefix, and the annotations state, for each, its use, its light and dark values and why it was needed. The font family doesn't change. Proposal tokens are still subject to the red lines (for example, red-toned text on dark may only take values from the whitelist). At convergence they are listed for the human one by one: those approved are renamed to the proposed formal names, those not approved are swapped back to existing tokens, and no `--proposal-*` is left in the converged draft; actually writing them into the stylesheet and registering them happens at implementation, through the token admission above.
+
+### The prototype annotation layer
+
+Prototypes inevitably contain words addressed to reviewers: why a trade-off was made, what states exist, what happens on a click, where the data comes from. These used to be mixed in with the product's own text, and whoever looked at the prototype couldn't tell which words would still be there after launch.
+
+The author's project's rule is: **words addressed to reviewers go in the annotation layer, not drawn into the product screen**. The test is one sentence: with annotations switched off (say, by adding `?notes=0` to the URL), every remaining word is one that users will see after launch.
+
+- Annotations come in only four kinds: design (the reason for a trade-off, which principle it breaks, which element gives way first at narrow widths), state (which states exist, how they're triggered, where the fields go in the states that weren't built), interaction (what happens after a click, hover or drag, especially what the prototype didn't build), and technical (data source, definition, refresh timing, limits, which data is illustrative).
+- To point at something on the screen, give that element a number; only the number appears on the screen, and the annotation panel holds the content.
+- The look, the toggle and the numbering of the annotation panel are all drawn by one shared script (a floating panel on the right, collapsible, shown by default); a prototype writes no annotation styles of its own. New prototypes start from a template file.
+- Annotations speak only of the current version; what changed from the previous version goes in one sentence in the version bar, and for anything earlier, look at each version itself and git.
+- Review screenshots, accessibility scans and scoring all use the screen with annotations switched off.
+
+How much explanatory text stays on the product screen belongs to the visual-language principle "The interface explains itself", not to this rule: the only always-visible text is data, action names and states; words that explain the interface are first designed away (fold the label into the value, replace the legend with direct labels, build the limit into the control), what can't be is moved into a hover hint, only what would cause a misread number or a wrong click if unseen stays always-visible, and at most one sentence per panel.
 
 ### Review: two tracks, report leads with conclusions
 
@@ -165,6 +196,20 @@ One panel and one blind comparison don't settle anything. After reading the retr
 
 **Lesson**: a design spec makes trade-offs on the human's behalf. When the spec conflicts with the human's actual preferences, it's the spec that has to change, and there has to be a way to discover that conflict, such as this blind comparison.
 
+### Exploration opened up to changing the skin, and was pulled back twelve days later
+
+After the blind comparison, exploration was opened up considerably. Some time later, the project owner felt the visual options coming out were "often very uniform" and wanted multiple styles, as some community design skills offer. So 20 styles were first built as comparison prototypes, and the project owner picked 8 of them, in their words "I want all of these styles". Those 8 were written up as style direction cards (each a whole set of colors, font weight and size rhythm, and separation and emphasis techniques); each candidate picked a different card, at least one leaning bold; values not yet registered were written as proposal tokens; and the three candidates went to three subagents, one each. Of the three versions from the trial run, the project owner said the styles were "clearly different".
+
+Twelve days later, the project owner changed their mind: exploration should still be based on the current panels' frame and component specs, exploring only layout, data presentation and interaction; brokerage-app style is close to this product, so some of its elements can be kept. So all 8 cards were deleted, leaving only four brokerage-app elements as optional techniques; proposal tokens stayed, but may come only from those four elements or from a new data presentation; the opening for switching font family was closed. Having each of the three candidates built by its own subagent stayed too. After the change, the next panel that actually needed designing went through the new rules: the human picked one version and asked for 7 content changes, none of which said the skin had been swapped.
+
+A few things to keep apart:
+
+- [inference] How much of the candidates' sameness came from locked tokens and how much from producing them one after another in one session was never measured, either time.
+- [fact] The project owner didn't say why they pulled it back; above there are only their words, no reason.
+- [fact] This back-and-forth touched only text in the skill, the subagent definition and the visual language, with no machine gate changed, so rolling back was cheap.
+
+**Lesson**: which axes are open in exploration is the human's preference, and it swings back and forth. Write it all in one axis table, so that when it swings only that one place changes; treat both opening up and pulling back as an experiment that can be undone.
+
 ## Sources and comparisons
 
 ### Which skills and design ideas
@@ -192,9 +237,12 @@ This design system wasn't written out of thin air. When the author's project reb
 | [WCAG 1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) | There must be a visible alternative besides color | One meaning, one hue |
 | [Tufte's sparkline theory](https://www.edwardtufte.com/notebook/sparkline-theory-and-practice-edward-tufte/) | Maximum data, minimum design; use a normal-range band as the baseline; heavy borders weaken the content | Every field is useful and has a baseline; Like things alike; group with whitespace first |
 | [Linear's UI redesign write-up](https://linear.app/now/how-we-redesigned-the-linear-ui) | Reduce visual noise in a redesign and return to a more neutral palette | Hierarchy uses only four means |
+| [Refactoring UI](https://refactoringui.com/previews/labels-are-a-last-resort) | Labels are a last resort: don't write one when format and context can explain | The interface explains itself |
+| NN/g: [Ten usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) No. 8, [tooltips](https://www.nngroup.com/articles/tooltip-guidelines/), [reducing clutter in charts](https://www.nngroup.com/articles/clutter-charts/) | Don't include irrelevant or rarely needed information; information needed to complete a task doesn't go in a tooltip; direct labels beat legends | The interface explains itself |
+| [GOV.UK text input component](https://design-system.service.gov.uk/components/text-input/) | Hint text is limited to one sentence | The interface explains itself |
 
 A few notes:
 
 - **When external viewpoints conflict with industry convention, convention wins.** For example, market software's red for up, green for down conflicts with the use of "red means error" in many general design principles; the author's project follows the convention.
-- **This is the author's project's reading at one point in time.** These repos and articles all get updated; if you want to use them, read the original as you find it then, and judge for yourself.
+- **This is the author's project's reading at one point in time.** These repos and articles all get updated; if you want to use them, read the original as you find it then, and judge for yourself. The sources for the "The interface explains itself" rows were looked up by a subagent and are paraphrases, not checked word for word; "at most one sentence per panel" is a number the author's project set itself.
 - For which axes upstream methodology applies to, see "Axis table" above.

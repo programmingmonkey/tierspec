@@ -48,7 +48,7 @@ Fix: if it can be stated in one sentence, write that sentence; if not, write whe
 
 - When a conclusion involves "how many rows, what value, does this kind of data exist", check production, not the local database (Chapter 11).
 - If this change will overturn behavior fixed in an old spec, an existing test or an earlier decision, say in the four lines which one it overturns, and wait for the human to nod. When it goes into the spec, mark each item "Added / Modified / Removed" and cite the matching acceptance-criterion number in the old spec.
-- For things that don't change behavior, like fixing typos or copy, skip the investigation and change it directly.
+- **Only three kinds of change are exempt from tiering: typos, copy (text on the interface, prompts), and comments.** They skip the investigation and the four-line report and are changed directly, with a separate line in the commit message: `Tier exempt: <typo|copy|comment>`. The list is closed: anything not on it counts as changing behavior. Styling, layout, spacing, column widths and ordering are the ones most easily mistaken for exemptions; they start at Tier A. For why the list was made closed, see "Machine gates for tiering" below.
 
 ### Step 3: Decide the tier
 
@@ -91,7 +91,60 @@ Test: <test name>, fails before the fix, passes after  (required for bug fixes)
 Evidence: read-only production query <date>, <result>  (when the conclusion involves data)
 ```
 
-High-risk changes add two more lines, "Verification" and "Rollback". When there's no testable behavior (pure styling, pure copy), the "Test" line says "None: <reason>", and spells out how a human checks it by eye.
+High-risk changes add two more lines, "Verification" and "Rollback". When there's no testable behavior (pure styling, for example), the "Test" line says "None: <reason>", and spells out how a human checks it by eye.
+
+### Machine gates for tiering
+
+"Tier before changing behavior" started as a single line of written rules plus a pointer in the entry file's trigger table. In the author's project, the agent started work without tiering twice (see "Pitfalls we hit" below), so two machine gates were added: one at the moment of editing, one at the moment of committing.
+
+**Edit-time gate (Claude only).** When an edit tool changes a file under a **managed path** and this session hasn't made a declaration yet, this attempt is refused with a prompt to declare first. A declaration is a separate shell command; the command and its echo both stay in the conversation. There are three forms:
+
+| Declaration | Meaning | What the machine checks |
+|---|---|---|
+| `tier <A\|B\|C> <low\|medium\|high>` | The four lines have already been reported in the conversation | It can't check whether they were reported; it only records the stated tier and risk; if it isn't "A, low", the echo reminds "wait for the human to say yes before acting" |
+| `ticket <path>` | An approved spec or work ticket is being executed | The path is under the spec directory, is the file that carries the tasks, and its status is "Approved" or "In progress" |
+| `exempt <typo\|copy\|comment> <file>` | One of the three exemptions from tiering | Lets through only this one file; another file needs a new declaration |
+
+A few implementation points:
+
+- **Managed paths live in a list file of their own**, shared by the edit-time gate and the commit check, together with a table of "path → managed / not managed" cases that both sides' self-tests run. In the author's project, what's managed is code, scripts, contracts, deploy config, git hooks, and the rules and skills directories; what isn't managed is docs, specs, the design-draft directory, and `.md` files under code directories.
+- **The declaration is recorded in `PostToolUse`, which also re-validates it itself** rather than trusting the command's exit code. It's recorded per session id and becomes void after compaction or a context clear, like the read-before-act marks in Chapter 3.
+- **Subagents don't declare for themselves**: if the main session has a declaration, the subagent's edits are let through; a subagent running the declaration command isn't recorded. This differs from the read-before-act gate, which records by "session plus subagent": that one records "who has read the rules", while this one records "whether this task has been tiered".
+- **When the gate itself breaks, let it through**, for the same reason as in Chapter 3.
+
+**Commit-message check (every tool, including human commits).** It lives in git's `commit-msg` hook, with no skip switch. When a commit contains files under managed paths, it passes only if at least one of the following holds:
+
+1. The same commit carries a spec or work-ticket file (the normal case where task checkoffs are committed together with the code);
+2. The message has Tier A's three lines, "root cause or goal, impact, fix", each at the start of a line;
+3. The message has a task number or a ticket path;
+4. The message has a line `Tier exempt: <typo|copy|comment>`.
+
+Merge commits aren't checked; lines starting with `#` don't count as the message. A minimal example:
+
+```bash
+#!/bin/bash
+# .githooks/commit-msg -- a commit that touches managed paths must leave a tiering source in its message
+msg=$(grep -v '^#' "$1")                     # lines starting with # aren't part of the message
+git_dir=$(git rev-parse --git-dir)
+[ -f "$git_dir/MERGE_HEAD" ] && exit 0       # merge commits aren't checked
+
+files=$(git diff --cached --name-only)
+# Managed paths: the kinds of directories whose changes are behavior; .md isn't managed. In a real project, keep the list in a file shared with the edit-time gate
+echo "$files" | grep -E '^(src|scripts|\.githooks|\.claude/(rules|skills|agents))/' | grep -qvE '\.md$' || exit 0
+
+echo "$files" | grep -qE '^(specs|tasks)/.+\.md$' && exit 0                    # 1. the same commit carries a ticket
+{ echo "$msg" | grep -qE '^(Root cause|Goal):' && echo "$msg" | grep -q '^Impact:' \
+  && echo "$msg" | grep -q '^Fix:'; } && exit 0                               # 2. Tier A's three lines
+echo "$msg" | grep -qE '#[0-9]+|(^|[[:space:]])(specs|tasks)/' && exit 0          # 3. task number or ticket path
+echo "$msg" | grep -qE '^Tier exempt: (typo|copy|comment)$' && exit 0              # 4. exemption line
+
+echo 'This commit changes managed paths, and the message has no tiering source (four ways out; see "Commit-message check" in specs/README.md)' >&2
+exit 1
+```
+
+This was tested in a temporary repo against ten cases: no managed path touched, with a ticket, with the three lines, with a task number, with an exemption line, `.md`-only changes, and a merge commit are all let through; no source, an exemption kind not on the list, and an exemption written on a `#` line are all blocked. A real project also needs to exclude a few cases where "carrying a ticket file" shouldn't count, such as changing only the README of the spec directory or an archive directory; add them according to your directory conventions.
+
+**What the two gates buy.** They only guarantee that tiering happened in the open and left a source; they **don't check whether the four lines are right**, and they can't stop an agent that simply declares "A, low" for itself. In the author's project, the incident that triggered these two gates is one they themselves couldn't have stopped: that commit carried a full four lines, and the agent, if it had judged itself "A, low" at edit time, would also have been let through (see "Pitfalls we hit" below). The real judgment still rests on the human's single "yes".
 
 ### Structure of Tiers B and C
 
@@ -118,6 +171,12 @@ tasks.md          5 Tasks · 6 Log
 - Once the requirements are written, the author does a self-check first: does each acceptance criterion have only one way to judge it? Then sweep the dimensions that are easy to miss: non-functional (performance, reliability, observability, security and privacy), what happens when an external dependency fails, whether terms are used consistently throughout, whether the done signal can be tested, and whether any placeholders or vague words are left.
 - When the human says "go on to the next one", the previous file counts as passed. Ask for approval only once all three have passed; the approval is its own commit, and only then can work start.
 - **Always write requirements first, not design first.** For product requirements, ambiguity has already been asked and settled round by round in the PRD's confirmation items (Chapter 6); technical Tier C work gets no separate "clarifying questions" stage: ambiguities are written as explicit assumptions, and the human's review is the backstop. In Tier B, anything uncertain goes into the open questions under "Goals and non-goals", each with a default approach.
+- **Draw a diagram when the technical design meets a criterion.** Text describing a chain across modules leaves the reader to piece together the order, the async waits and where a failure falls back to, and a missing step is hard to spot. So a Tier C `design.md` that meets any of the criteria below draws the matching kind of mermaid diagram; if none is met, it draws none:
+  - A chain that spans three or more participants (the frontend, a server process, a scheduled job and an external service each count as one; tables, caches and modules inside the same process don't): draw a sequence diagram, mark the time of scheduled triggers, and draw the waits such as queuing, polling and callbacks;
+  - A new or changed stateful object that has three or more states after the change, or has transitions for rollback, retry or timeout: draw a state diagram, with the trigger condition on each transition;
+  - Data processed through three or more stages, or the same data with several writers: draw a flowchart, with the tables read and written and the trigger timing on each step.
+
+  **The diagram is only an index**: nodes use the real names in the code; failure, retry and timeout branches must point to an error-handling entry in the design, and if one can't be pointed to, that's a gap; the existing steps drawn in the diagram are current-state assertions, and their sources still have to be verified. When the diagram and the body disagree, go back to the source code to verify, and at execution time the body wins. One diagram answers one question; split it once it goes past 15 nodes. Before this rule was added in the author's project, 5 design-phase change records were sampled, and 3 of them were a sequence the design had missed; "drawing diagrams catches this earlier" is an inference with no control group, and the thresholds (three or more, 15) were set only by analogy with the scale of the existing rule on drawing user flowcharts on the requirements side.
 - **Size and phasing**: past 20 executable tasks, stop and think; past 40, you must split into several specs. Slice vertically by "can ship independently, can be verified independently", not horizontally by "build the tables first, then the endpoints, then the tests". Every phase in the phasing table must state "can it ship independently", and be able to answer "who verifies it, and what do they verify".
 
 ### Mid-execution re-check
@@ -154,13 +213,29 @@ The spec format is held in place by a small lint hooked into pre-commit: are tas
 
 The old spec rules kept getting patched until they reached 37KB, too long to read in one go, and became a file that was "nominally binding, actually impossible to read end to end".
 
-**Fix**: rewrote them as a lean version, about 7KB, that doesn't depend on any particular tool, so any agent reading plain markdown can follow it, paired with a small structure-only lint; the old rules were demoted to apply only to existing specs. To be frank, it slowly grew back with practice, and by 2026-11 it had already reached about 69KB. So one rewrite isn't enough: every time it grows, run it through Chapter 4's bar for adding and removing rules.
+**Fix**: rewrote them as a lean version, about 7KB, that doesn't depend on any particular tool, so any agent reading plain markdown can follow it, paired with a small structure-only lint; the old rules were demoted to apply only to existing specs. To be frank, it slowly grew back with practice, and by 2026-12 it had already reached about 71KB. So one rewrite isn't enough: every time it grows, run it through Chapter 4's bar for adding and removing rules.
 
 ### The format lint failed silently four times
 
 There was once a hook that checked spec task formatting, treated as the only enforcement backstop. It failed silently four separate times, each time with no signal at all. See "A guardrail existing ≠ a guardrail working" in Chapter 2.
 
 **Fix**: the lint was replaced by a standalone script hooked into pre-commit, with its own self-test of positive cases, negative cases and a control group.
+
+### Changed a column width without tiering, and it was the second time
+
+The human asked the agent to widen one column in a table. The agent thought it was a small styling change, didn't tier it, and changed a few column widths in the stylesheet directly. Only afterwards did it turn out that those widths came from a prototype cited by an approved spec: changing them meant overturning an earlier decision, which by the rules should have been written in the four lines first, with a wait for the human's yes. This was already the second time: about two weeks earlier, a line of pointer text had been added to the entry file's trigger table for "the agent starts work directly when the human doesn't mention a spec".
+
+**Fix**: the exemption from tiering went from the open category "things that don't change behavior, like typos and copy" to a closed list of three, typos, copy and comments, with styling and layout explicitly counted as changing behavior; and the two gates described in "Machine gates for tiering" above were added.
+
+Two weeks after going live, there was a review (read-only: the gate log and git history):
+
+- Of the commits touching managed paths, about 8% in the pre-launch baseline (38 of 484) couldn't point to a tiering source; after launch, all 507 could. But this doesn't show that habits changed: commits that get blocked never enter history in the first place, so the only comparison possible is among those that remain.
+- There were 154 declarations in all: 101 tickets, 46 tiers, 7 exemptions. All 46 tier declarations were Tier A (40 A-low, 6 A-medium); not one declared B or C.
+- 120 blocks, and each time the agent added the declaration itself, with a median of 6 seconds from block to declaration and a longest of 56 seconds. This fits the worry beforehand about "turning into mechanical retrying"; the log can't prove whether it was thinking at the time.
+
+After looking at this, the project owner decided to keep things as they are and not tighten them.
+
+**Lesson**: machine gates can move "did this change get tiered" out of the agent's dark and into the open, and leave a source in the commit; that, they did. Whether the tiering itself was judged correctly is beyond them, and still depends on the human.
 
 ## Sources and comparisons
 

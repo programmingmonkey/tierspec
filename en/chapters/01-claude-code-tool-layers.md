@@ -30,8 +30,8 @@ Divide the places you can put things into five layers:
 │   subagent definitions (Chapter 3)                                            │
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ Claude hooks (work only on Claude; guard against carelessness, no guarantee)  │
-│   read-before-act gate · confirmation prompts · due reminders                 │
-│   (Chapters 3, 10, 12)                                                        │
+│   read-before-act gate · declare before editing · ask before changing tokens  │
+│   (Chapters 3, 5, 10)                                                         │
 ├───────────────────────────────────────────────────────────────────────────────┤
 │ Hard gates (block no matter who is writing the code)                          │
 │   git hooks · lint and tests · deploy and other script gates · CI (Chapter 2) │
@@ -45,7 +45,7 @@ Review (Chapter 7), epistemic honesty (Chapter 11) and production operations dis
 
 Three principles run through all the layers:
 
-- **The text layer is a request; only hard gates are a guarantee.** Claude hooks sit between the two: they can make a rule appear in context before the agent acts, or have the human click a confirmation in person, but they work only on Claude, they let things through when the checker fails, and the model can change them. So they guard against carelessness; they're not a guarantee (Chapters 2 and 3). Anything that must hold goes into hard gates.
+- **The text layer is a request; only hard gates are a guarantee.** Claude hooks sit between the two: they can make a rule appear in context before the agent acts, or stop at a critical action and require asking the human first, but they work only on Claude, they let things through when the checker fails, and the model can change them. So they guard against carelessness; they're not a guarantee (Chapters 2 and 3). Anything that must hold goes into hard gates.
 - **Everything lives in one place only.** When it's needed elsewhere, point to it; don't copy it (Chapter 4).
 - **Each capability has only one owner.** The project's own rules come first, then the tool's built-in capabilities, and third-party skills last (see "Skills" below). Multiple reviews deliberately arranged to catch more problems (Chapter 7) don't count as duplication: they're several tracks dividing the work under the same owner.
 
@@ -59,8 +59,8 @@ Three principles run through all the layers:
 | Always-on rules | Files under `.claude/rules/` without `paths:` | At the start of every session; reloaded after compaction | A few facts, red lines, pointers | Yes | Chapter 3 |
 | Path-scoped rules | Files under `.claude/rules/` with `paths:` | When reading or writing matching files | Conventions used only when touching a certain kind of file | Yes | Chapter 3 |
 | Skills | `.claude/skills/<name>/SKILL.md` | When the agent decides it's needed, or the human names it with `/<name>` | Multi-step procedures: writing a spec, review, checking production, doing UI | Yes | Chapter 3, various chapters |
-| Subagents | `.claude/agents/<name>.md` | When the main session dispatches them | Role-based division of labor: locating, tracing, research, review, execution | Yes | This chapter, Chapter 7 |
-| Claude hooks | Wired in `settings.json`, scripts kept in the repo | Before and after tool calls, at session start | Read-before-act gate, confirmation prompts, due reminders | Yes | Chapters 3, 10, 12 |
+| Subagents | `.claude/agents/<name>.md` | When the main session dispatches them | Role-based division of labor: locating, tracing, research, review, execution, prototyping | Yes | This chapter, Chapters 7, 10 |
+| Claude hooks | Wired in `settings.json`, scripts kept in the repo | Before and after tool calls, at session start | Read-before-act gate, declare before editing, ask the human before changing tokens | Yes | Chapters 3, 5, 10 |
 | git hooks | `.githooks/` (`core.hooksPath`) | On commit and push | Gates that work across tools on this machine | Yes | Chapter 2 |
 | Lint and tests | The project's lint config and tests | On commit, deploy, CI | Conventions that can be written as checks | Yes | Chapters 2, 9 |
 | Script gates | Deploy check scripts, etc. | When the script runs | Conditions that must be met before deploying | Yes | Chapters 2, 12 |
@@ -77,7 +77,7 @@ Three principles run through all the layers:
 | Is used only when touching a certain kind of file | Path-scoped rules with `paths:` |
 | Is a multi-step procedure | A skill |
 | Must hold, and getting it wrong can't be undone | Hard gates: git hooks, lint and tests, script gates; a Claude hook only as a helper |
-| Should be read before acting, or needs the human to confirm in person | A Claude hook (guards against carelessness) |
+| Should be read before acting, or needs to stop and ask the human before acting | A Claude hook (guards against carelessness) |
 | Can be judged right or wrong against the repo's current state | Engineering contracts (Chapter 9) |
 | Is detail, or a description of the current state | Living docs (Chapter 8) |
 | Is what happened in an incident, or why something was decided this way | Incident records, the spec's Log section |
@@ -86,7 +86,7 @@ Before deciding where to put it, clear one bar first: not obvious, has actually 
 
 ### Subagents: dispatch only defined roles
 
-The author's project defines five subagents, using different model tiers according to how hard the task is:
+The author's project defines six subagents, using different model tiers according to how hard the task is:
 
 | Role | What it's for | Tools | Model tier | What it doesn't do |
 |---|---|---|---|---|
@@ -95,6 +95,7 @@ The author's project defines five subagents, using different model tiers accordi
 | Researcher | Looks up official docs, third-party APIs, version changes | Read files, shell, web search and fetch | Mid | Doesn't change code; doesn't paste repo content into external requests |
 | Reviewer | All review and acceptance checks (Chapter 7) | Read files, shell | Strongest | Doesn't change or commit; checks production only through the read-only channel |
 | Executor | Well-bounded hands-on work: running tests, mechanical renames, adding tests according to the plan | Read, write, edit, shell | Mid | No git write operations, no deploys, no database connections, no changes to rule or toolchain files |
+| Prototyper | Produces **one** candidate prototype during design exploration (Chapter 10) | Read files, write files, shell | Strongest | Writes only the one fragment file named when it was dispatched, plus its own self-check directory; doesn't touch the repo, doesn't commit |
 
 A few disciplines:
 
@@ -156,14 +157,15 @@ It's common for one person to have several agent sessions open at once. The auth
 
 | Gate | Applies to | What it covers | Notes |
 |---|---|---|---|
-| pre-commit | Commits from every tool on this machine | Lock files, accompanying migrations, lint, rule mapping, spec structure, contract guards, etc. | `--no-verify` can bypass it; every clone needs `core.hooksPath` set once (Chapter 2). The author's project's contract guards are still in their shadow period (Chapter 9) and only warn |
+| pre-commit | Commits from every tool on this machine | Lock files, accompanying migrations, lint, rule mapping, spec structure, etc. | `--no-verify` can bypass it; every clone needs `core.hooksPath` set once (Chapter 2) |
+| post-commit | Commits from every tool on this machine | Contract guards that only warn (Chapter 9) | The commit is already done; it only prints warnings and doesn't block. All of the author's project's contract guards currently only warn |
 | pre-push | Pushes from every tool on this machine | Blocks force-pushes to and deletion of the main branch | Same as above |
-| commit-msg | Commits from every tool on this machine | Blocks markers that would skip CI | Same as above |
+| commit-msg | Commits from every tool on this machine | Blocks markers that would skip CI; a commit that touches managed paths must leave a tiering source (Chapter 5) | Same as above; it only checks that a source is there, not whether the four lines are right |
 | Read-before-act gate (`PreToolUse`) | Claude only | Before the first commit, deploy or production data write, the corresponding rules must be read in full | Lets things through when it errors; only guards against carelessness |
+| Declare-before-edit gate (`PreToolUse`) | Only Claude's edit tools | Before editing a file under a managed path, declare the tier, the ticket, or an exemption (Chapter 5) | Lets things through when it errors; editing files through the shell gets around it; whether the declaration is true can't be checked |
 | Browser guardrail (`PreToolUse`) | Claude only | Forbids automating the user's everyday browser | Recognizes only the command forms it knows |
 | Production API guardrail (`PreToolUse`) | Claude only | Blocks anonymous direct requests to production APIs | Same as above |
-| Token confirmation (`PreToolUse`, `ask`) | Only Claude's edit tools | Adding a visual token requires the human to click allow | May not prompt in a mode that auto-accepts edits; editing the file through the shell gets around it; a separate check at commit time is the backstop (Chapter 10) |
-| Due reminders (`SessionStart`) | Claude only | Production verification to-dos that have fallen due | Only reminds, doesn't block |
+| Token confirmation (`PreToolUse`) | Only Claude's edit tools | On adding or changing a visual token, the first attempt is denied and the agent must ask the human first; an identical retry is let through once | It used to use `ask`, which doesn't prompt in auto mode (Chapter 2); the retry mechanism can't prove the human really agreed; editing the file through the shell gets around it; a separate check at commit time is the backstop (Chapter 10) |
 | Deploy check script | Everyone (it runs whenever a deploy runs) | Tests, confirmation, business peak window, etc. | Override flags require the human's consent (Chapter 12) |
 | CI | Per your trigger config | Backstop | The author's project's main CI doesn't run on push, only manually and on PRs; don't assume every push gets CI |
 

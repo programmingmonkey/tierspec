@@ -91,3 +91,14 @@ A formatting-check hook was treated as the only enforcement backstop, and it fai
 - Write the negative case first: while the check function doesn't exist yet, the self-test should go red. Confirm it really can go red, then write the implementation.
 - A checker that's a hand-written reimplementation should be diffed against the authoritative implementation on a regular schedule. "It runs" doesn't mean "it judges correctly".
 - When a new check goes red across the board as soon as it's live, verify the checker itself first, before blaming the existing code.
+
+### A hook that asks the human to confirm doesn't prompt at all in auto mode
+
+The author's project has a hook that returns `ask` when a visual token is changed, meant to pop up a prompt for the human to click allow once in person (Chapter 10). Testing later, on the Claude Code version in use at the time, showed that when the session is in auto mode, `ask` doesn't prompt and the edit takes effect directly; in the mode that auto-accepts edits it doesn't prompt either, which had been measured earlier. Looking through the past 30 days of edits to those two token files, every one was made in auto mode. In other words, the step "the human confirmed" had never existed, while the hook ran as usual and reported no error at all.
+
+**Fix**: change it to refuse the first attempt every time, with a refusal reason that requires the agent to ask the human in the conversation first; a retry in the same session, on the same file, with input identical to the character, is let through once within an hour, and the permission is used up after that. If the state directory can't be written, it falls back to `ask`.
+
+**Lesson**:
+
+- The same hook can behave completely differently under different permission modes. Verify in **the mode you actually use**; testing once in manual-confirmation mode doesn't count.
+- After changing to "refuse first, then let one retry through", it still can't prove the human really agreed: the agent can retry unchanged without asking. What it buys is one guaranteed pause plus a reason written into the context; it's still a guard against carelessness, not proof of authorization.

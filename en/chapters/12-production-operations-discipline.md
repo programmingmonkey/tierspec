@@ -56,6 +56,19 @@ A few habits for how to write it:
 - **Passwords stay out of command-line arguments and connection URLs.** Use a password file (PostgreSQL's `.pgpass`, with permissions set to 600), or a temporary environment variable set only for that one command. Command-line arguments show up in the process list and the shell history; more insidious is **exception concatenation on failure**: when a command fails, the subprocess libraries of some languages splice the entire command line (plaintext password included) into the error, which then goes out with the tool output.
 - **The local side is more dangerous.** Database connection variables inherited by the shell may be pointing at a tunnel to production. In that case, what you think is a "local trial run" is a real run on production. Before acting, confirm which database is actually in effect.
 
+### A local copy of production for line-by-line comparison
+
+One kind of verification needs "before and after launch, the same line by line, on production data", for instance when rewriting a computation engine. The author's project at first exported the whole database to the local machine each time and deleted it after verifying: the export took about 30 minutes and 7.5 GB, and pulling it back at the server's rate limit took about 5 hours. That was too slow, and once the comparison was simply cut down to 15 small tables.
+
+It was later changed to keep **one standing copy** on the development machine:
+
+- Take the whole thing the first time, then top it up incrementally as needed before each comparison (run by hand, no scheduled job); the copy records the point in time it has synced to.
+- Each round of comparison **clones** a working database from the copy and connects to that, and when done deletes only the working database. The copy itself is never connected to directly, written, or deleted.
+- Three guardrails: the copy database is read-only by default; the local scripts' database-name guard refuses to write to it; and on the Claude side the action gate hard-blocks commands that delete it.
+- Privacy is treated as a major risk: for the tables of user accounts, phone numbers, sessions, IPs, payments, holdings and watchlists, only the structure is taken, not the data. This copy overturned the old spec's decision to "delete after comparing", so before acting, the changes were first logged item by item in the old spec's Log section and the sessions still executing it were notified.
+
+The copy is production at one point in time, not production. Before using it for a comparison, check which point in time it has synced to; to answer "what does production look like now", still check production (Chapter 11).
+
 ### Writing production data: authorization plus six steps
 
 **Authorization (step 0).** First lay the plan out for the human: the script or SQL, the write scope (which table, what conditions), the estimated number of affected rows, the snapshot table name, the rollback method, and the planned execution time. Execute only after the human replies with the agreed confirmation phrase (for example, "confirm plan"). For any other wording, ask again. If any item in the plan changes, lay it out again and ask for the phrase again. A confirmation phrase for a deploy is not authorization to write to the database.
@@ -150,6 +163,8 @@ Run it with `psql -v ON_ERROR_STOP=1 -f drill.sql`. Three notes:
 
 This doesn't apply to schema changes: changes to table structure go through database migrations and ship with a deploy.
 
+Which scripts count as "writing production data" is declared by the script itself in its header comment; any script without a declaration is treated as writing, and the read-before-act gate blocks accordingly (Chapter 3, "Matching actions by name missed over twenty database-writing scripts").
+
 ### Deployment: a single entry point
 
 - **Only one deploy script can ship to production**, with the gates written into the script's first step (Chapter 2). In the author's project the gates include: tests pass, a clean working tree, explicit confirmation from the human, and not during the business peak. They're listed here only for illustration; in your project the script is authoritative (Chapter 4). If a gate fails, the script exits without ever touching the server.
@@ -164,7 +179,7 @@ This doesn't apply to schema changes: changes to table structure go through data
   
   Saying only "confirm deploy" uses the default mode. "Not via CI" is ambiguous: treat it as testing locally and say so; never escalate it to skipping tests on your own.
 - **A confirmation is valid only for the current commit.** If the code changes after confirmation, confirm again.
-- **What the script's confirmation flag buys is visibility and friction, not proof of authorization.** The agent is perfectly able to add the "confirmed" flag itself. The only way to have the machine enforce "the human confirmed" is a mechanism like `ask` that the human must click personally (Chapter 10's token gate works this way), and even that only guards against carelessness. Don't take a passed gate to mean you've been authorized.
+- **What the script's confirmation flag buys is visibility and friction, not proof of authorization.** The agent is perfectly able to add the "confirmed" flag itself. One might have thought a mechanism like `ask`, which the human must click personally, could make the machine enforce "the human confirmed", but testing showed it doesn't prompt at all in auto mode (Chapter 2); the author's project's token gate was therefore changed to "deny first, then retry unchanged after asking the human" (Chapter 10), which likewise can't prove the human really agreed and only guards against carelessness. Don't take a passed gate to mean you've been authorized.
 - **No deploys during the business peak window by default.** The window value lives only in the deploy check script, read live, never copied (Chapter 4). If you really must deploy during the peak (an urgent fix, say), the human explicitly agrees and the cost is written down at the same time: which data being collected will be lost to this restart. The script keeps a separate override flag for this, and you must ask the human before using it.
 
 ### Automated actions: few, and registered
@@ -187,7 +202,7 @@ The conventions in the author's project:
 Many post-release verifications can only be done at a particular time: after the next day's market close, over three consecutive trading days, at the end of some month. Keep them as a list:
 
 - Each item states **the earliest day and time of day** it can be verified, what to verify, and the criterion.
-- A session-start hook reads this list and reports "how many items are due, and how many days overdue the oldest one is", prompting you to decide whether to deal with them now.
+- A due-reminder script reads this list and reports "how many items are due, and how many days overdue the oldest one is", along with monthly cleanup that's due and formatting problems. The author's project first wired it to a session-start hook, so every session reported it; the project owner found that redundant and later took it down, so it's now run by hand, or run as the first step of the skill that carries out production verification.
 - For items whose data can be fetched automatically, a scheduled fetch script on the server pulls the data when the time comes and leaves evidence behind; **the judgment is still made by the agent**: it checks that the time window, the preconditions, and the criterion line up, then writes the conclusion into the list and ticks the item off. The first time a given check is judged this way, the agent writes a separate **independent query** and fetches again: agreement from the same source can't prove the fetch's definition is right.
 
 ## Costs and when it applies
@@ -215,6 +230,16 @@ To prepare for a production write, we dry-ran the rollback SQL beforehand agains
 In one data fix, the snapshot picked only 7 columns, so on rollback the other columns (such as the algorithm version and the computation time) couldn't be restored. In the same fix, the date condition shared by the snapshot and the script's reconciliation left out the start day in both: the database session's time zone was UTC+8 (Beijing time), so `DATE '2026-09-08' >= TIMESTAMPTZ '2026-09-08 00:00:00+00'` was false, and the whole start day was excluded. The two sides agreed, so neither caught it; in the end it was an independent recomputation that found it.
 
 **Fix**: snapshot all columns; write date conditions as date literals; after creating the snapshot, check the minimum and maximum dates and the first- and last-day row counts one by one.
+
+### Local tests before a deploy wrecked the development database twice
+
+The deploy script's first step runs the tests locally. The script didn't specify which database to connect to, so the tests followed `.env` and connected to the one used for everyday development. On two days in a row, a batch of data in the development database was scrambled, at times that lined up with the few minutes of test runs inside a few deploys. Both times it was restored from a read-only export of a few tables from production.
+
+**Fix**: local tests always run on a dedicated test database; if the deploy script finds that the target database is the development one, it fails outright and doesn't run the tests. The dedicated database isn't an empty one but a template made from the development database with the data of a few large tables removed, copied fresh with `CREATE DATABASE … TEMPLATE` before each deploy (measured at 7 to 9 seconds), and then migrations are run.
+
+A fully empty database was tried: after creating it, running migrations and loading seed data, the full test suite had 30 failures. Quite a few tests quietly depend on real reference data being in the database (dictionaries, the trading calendar, basic information on thousands of stocks), and fail on an empty one.
+
+**Lesson**: "the tests can run" doesn't mean "the tests only read". Which database the tests connect to must be hard-coded and checked, not left to the `.env` default; what data the tests quietly depend on only shows up when you run them once on an empty database.
 
 ### Having the user call a production API from their own terminal got their IP banned
 

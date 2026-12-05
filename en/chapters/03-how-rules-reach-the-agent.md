@@ -136,6 +136,7 @@ This code was tested locally with simulated hook input against seven cases: push
 - The official docs don't spell out the exact structure of `tool_response`, so the check goes by **content** (looking for the header and footer markers), not by field names.
 - Marks are stored separately per `session_id`; add `.claude/read-gate/` to `.gitignore`.
 - Only git actions are covered here. For deploys and writes to the production database, add a topic for each in the same way.
+- The same skeleton of "`PreToolUse` blocks, `PostToolUse` records, `SessionStart` clears" can also handle "declare before editing": before editing a file under a managed path, first declare in the conversation which tier this change is and which ticket it follows (Chapter 5, "Machine gates for tiering").
 
 #### A few implementation details, all learned the hard way
 
@@ -173,6 +174,14 @@ bash scripts/read-rules.sh design-spec --section Colors    # fetch only the sect
 The deploy rules were once path-scoped, with the path being the deploy script itself. As a result, a session that **ran the deploy script directly without reading it first** had not a single deploy rule in its context. The guardrail failed on exactly the path where it was needed most.
 
 **Fix**: irreversible actions can't rely on path-scoped delivery alone; use the action gate (read-before-act gate) instead.
+
+### Matching actions by name missed over twenty database-writing scripts
+
+The read-before-act gate for writing the production database first recognized actions by script name: file names beginning with `backfill` or `recompute`, or npm script names with those two prefixes. Only when going through the code later did it turn out that two script directories held over twenty more scripts that write to the database and weren't recognized, one of which says in its own header comment that "running it on the production server counts as a production write". Counting the past 30 days of session records, this script was called 27 times through an npm alias, 9 of them inside ssh commands to the production server.
+
+**Fix**: stop guessing from names and have **the script declare itself**: within the first 30 lines of the entry file, one line `prod-write: yes` or `prod-write: no`; where it's missing, treat it as yes. When the gate runs a file directly it reads the file being run; when it runs through an npm alias it first looks in `package.json` for which file the alias points to, then reads that. Add a pre-commit check as well: a new entry in these two directories must carry this declaration. After the change, about 120,000 deduplicated commands from the past 30 days were replayed; the old and new checkers differed on only 105, all newly recognized database writes, and not one went from "blocked" to "let through".
+
+**Lesson**: a gate that recognizes actions by name misses them as soon as a name changes, and gives no signal when it does. Where the managed object can declare itself, have it declare, and use a commit check to force newcomers to declare too.
 
 ### When creating a new file, the rules arrive after it's written
 

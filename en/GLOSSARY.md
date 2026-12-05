@@ -34,6 +34,9 @@ Every English term used for TierSpec's core ideas, fixed once so the whole Engli
 | 验证 | Verification (as a task field); verify | |
 | 存量 | existing / legacy (code, specs) | |
 | 起步的最小组合 | the minimal starting set | |
+| 受管路径 | managed paths | Paths whose changes count as behavior (code, scripts, hooks, rules); edits there need a tiering declaration |
+| 免定档 | exempt from tiering | Closed list of three: typo / copy / comment |
+| 豁免（声明） | exemption (declaration) | |
 
 ## Spec structure
 
@@ -180,6 +183,9 @@ Every English term used for TierSpec's core ideas, fixed once so the whole Engli
 | 红线 / 风格原则 | red lines / style principles |
 | 上游 / 锁版本（LOCK） | upstream / version lock (LOCK) |
 | 盲选 | blind comparison |
+| 皮肤 | skin (the existing visual spec that exploration must follow) |
+| 提案令牌 | proposal tokens (`--proposal-` prefix, exploration only) |
+| 批注层 | annotation layer (of a prototype) |
 
 ## Epistemic honesty and production
 

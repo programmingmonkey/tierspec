@@ -127,11 +127,18 @@ The self-test is wired into pre-commit, so changing a contract, changing a guard
 
 A guard newly wired into the commit step first goes through a **shadow period**: it only warns, doesn't block, and logs as it goes. After a while, review the log, confirm it judges correctly and doesn't slow commits down, and then switch it to actually blocking. Block from day one, and a single false block trains the habit of "red doesn't matter" (Chapter 2).
 
+**Guards that only warn run after the commit.** The author's project first put all its guards in pre-commit, including during the shadow period. A side effect turned up in the retrospective: while pre-commit runs, git holds the staging-area lock (`index.lock`), and a guard that takes a dozen seconds means another session in the same repo running `git add` at that moment hits the lock and fails. So the work was split by whether a guard blocks:
+
+- Guards whose contract names pre-commit as the blocking point stay in pre-commit, and block when they fail;
+- The rest, which only warn, move to the `post-commit` hook: it takes the tree of this commit; the commit is already done and the lock released, the warning is still printed to the committer, and the exit code is always treated as success.
+
+They aren't moved to run in the background: the 6 real violations logged during the shadow period were all fixed by the committer themselves within 40 seconds to 2.5 minutes of seeing the warning; in the background the warning wouldn't be seen, and that value would be lost.
+
 ## Costs and when it applies
 
 - Each contract is a file, plus guard registration and the self-test, so the cost per contract isn't low. Only make contracts for rules that "have actually gone wrong and can in principle be machine-checked."
 - **The self-test only proves that a guard exists, contains its anchor, and has a back-link; it can't prove the guard actually enforces the rule.** Don't read "has a guard" as "safe."
-- In the author's project, the commit-step guards are still in their shadow period (started 2026-11), and there's no data yet on how they work once switched to blocking.
+- In the author's project, after the shadow period the commit-step guards all still only warn, and none has been switched to blocking; there's no data yet on how they work once switched to blocking.
 - The contract system suits the point where rules have grown numerous enough to be scattered all over. At the start, one path-scoped rule plus a lint rule or two is enough.
 
 ## Pitfalls we hit

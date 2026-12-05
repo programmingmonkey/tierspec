@@ -49,12 +49,12 @@ Running through the whole flow: tool layers (Chapter 1), layered rule delivery (
 | [2](chapters/02-written-rules-are-not-enforcement.md) | Written rules are not enforcement | Rules are just text in the context; critical actions need machine gates | ✅ Done |
 | [3](chapters/03-how-rules-reach-the-agent.md) | How rules reach the agent | Four channels (always-on, path-scoped, before an action, on demand) and what each carries; with a minimal read-before-act gate | ✅ Done |
 | [4](chapters/04-single-source-of-truth.md) | Single source of truth | Each rule lives in one place; the entry file points, it doesn't copy; the bar for adding and removing rules | ✅ Done |
-| [5](chapters/05-tiering.md) | Tiering | Read-only investigation and the four-line report first, then Tier A / B / C, then risk add-ons | ✅ Done |
+| [5](chapters/05-tiering.md) | Tiering | Read-only investigation and the four-line report first, then Tier A / B / C, then risk add-ons; only three kinds of change are exempt from tiering, and edits to managed paths must be declared first and leave a source in the commit | ✅ Done |
 | [6](chapters/06-prd-to-spec.md) | From PRD to spec | Tier C product requirements get a PRD and prototype first where possible: the human writes the intent, the agent fills in and asks, and the decisions become a spec | ✅ Done |
 | [7](chapters/07-review.md) | Review | Two independent reviews, with a sample set to measure what review actually catches | ✅ Done |
 | [8](chapters/08-living-docs-apart-from-specs.md) | Keep living docs apart from specs | PRDs and specs record what was intended at the time, not how things are now | ✅ Done |
 | [9](chapters/09-engineering-contracts.md) | Engineering contracts | Invariants you can check against the repo, each with a registered guard or explicitly marked "text only" | ✅ Done |
-| [10](chapters/10-ui-design-system.md) | The UI design system | Tokens are the only source of values; the master design spec and the visual language each own one layer; new design tokens need confirmation first; four modes of work | ✅ Done |
+| [10](chapters/10-ui-design-system.md) | The UI design system | Tokens are the only source of values; the master design spec and the visual language each own one layer; new design tokens need confirmation first; four modes of work; exploration changes only layout, data presentation and interaction, and words addressed to reviewers go in the annotation layer | ✅ Done |
 | [11](chapters/11-epistemic-honesty.md) | Epistemic honesty | When there is no trustworthy basis, the right output is no output | ✅ Done |
 | [12](chapters/12-production-operations-discipline.md) | Production operations discipline | Keep reads and writes apart; writes need a confirmation phrase, a snapshot and independent reconciliation | ✅ Done |
 
@@ -77,6 +77,11 @@ Running through the whole flow: tool layers (Chapter 1), layered rule delivery (
   4. The floor of epistemic honesty: **check data conclusions against production; if you can't find out, say so; don't make it up** (Chapter 11). Before checking production, set up a query channel with a read-only account (Chapter 12).
 
   Add Chapter 6 once requirements get complex; add a gate for a class of action once that action has actually gone wrong.
+
+## Changelog
+
+- **2026-12-05**: Updated for the author's project's rule changes from 2026-11-11 to 12-05. Mainly: the machine gates for tiering and the two-week review (Chapter 5); drawing diagrams when the technical design meets a criterion (Chapter 5); `ask` doesn't prompt in auto mode (Chapters 2, 10); production-write scripts now declare themselves (Chapters 3, 12); guards that only warn moved to after the commit (Chapter 9); new checks for the two requirements-review tracks, committing the reviewed version first, and a head-to-head test of swapping the model (Chapter 7); a fixed skin during exploration, proposal tokens, candidates split among subagents, the prototype annotation layer, and the principle "the interface explains itself" (Chapters 6, 10); a local copy of production and a test database for deploys (Chapter 12).
+- **2026-11-11**: First edition: 13 chapters, a PRD template, a desensitized case study and a prototype; the English edition was added the same day.
 
 ## License
 

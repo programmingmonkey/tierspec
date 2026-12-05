@@ -65,6 +65,7 @@ A few practices:
 
 - **The prototype is a single HTML file**, opened directly in a browser, with no dependency on the project code. The data is hard-coded in the file, built at production scale (dozens of days, dozens of rows), not just three to five pretty sample rows.
 - **Turn the states in the PRD that the human needs to look at into switchable demo toggles**: normal, empty, loading, all empty right after launch… States that occur naturally in the data (say, a day with missing data) don't need their own toggle, but the prototype notes should say which states weren't built. Name each toggle after the PRD item number or acceptance-criterion number, so that later, when comparing state-by-state screenshots against the implementation, they line up one to one.
+- **Words addressed to reviewers go in the annotation layer, not drawn into the product screen**: with annotations switched off, every remaining word should be one that users will see after launch. For how annotations are classified and laid out, see "The prototype annotation layer" in Chapter 10.
 - **Look at both the light and dark themes**; contrast that falls short should surface at the prototype stage.
 - **A prototype overturning the PRD is a good thing**, but it has to go back to the confirmation items for a new decision and be filled back into the body; changing only the prototype isn't enough.
 - Companion example: [prototype-theme-ladder-panel.html](../examples/prototype-theme-ladder-panel.html) (the data is fictional).

@@ -100,8 +100,8 @@ Requirements docs (PRDs, the requirements part of a spec) also get two tracks, b
 
 | Track | Checks only |
 |---|---|
-| Wording and completeness | Whether each acceptance criterion can be judged only one way; values and boundaries; missing states; error paths; whether open questions have a default; leftover placeholders. When there is reference material, also check consistency with the PRD's decisions and the prototype |
-| Premises and evidence | Only the doc's claims about the **current state** ("reuse the existing X", "Y already exists", definitions, orders of magnitude, field formats), each checked back against the source code and production data |
+| Wording and completeness | Whether each acceptance criterion can be judged only one way; values and boundaries; missing states; error paths; whether open questions have a default; leftover placeholders. When there is reference material, also check consistency with the PRD's decisions and the prototype. **Check every command** in the tasks and verification one by one: does the command exist in that package, do the rules and gates allow the agent to run it, is it already clean when run on unchanged code (existing warnings, a red baseline), and would following it cause harm (hitting production, getting banned) |
+| Premises and evidence | Only the doc's claims about the **current state** ("reuse the existing X", "Y already exists", definitions, orders of magnitude, field formats), each checked back against the source code and production data. Also list **all the states**: for every async process, point in time and case of missing data the doc touches (still computing, queued, failed, no previous copy, a single item missing), go to the source to see which states can actually appear, and check one by one whether the doc says what is displayed in that state |
 
 Two deliberate constraints:
 
@@ -127,7 +127,7 @@ The template's key points follow the same thinking as the code review template:
 
 | Field | Content |
 |---|---|
-| `intro` | The commit range that introduced the defect. Its end is the commit **at the moment of review** (before the fix). So the version under review must already be committed, or there is no baseline to replay |
+| `intro` | The commit range that introduced the defect. Its end is the commit **at the moment of review** (before the fix). So the version under review must already be committed, or there is no baseline to replay; the author's project therefore requires committing the doc under review by path before the review starts (see "Pitfalls we hit" below) |
 | `fix` | The fix commit, as evidence only |
 | `files`, `line` | The file and line of the defect (in the pre-fix version) |
 | `summary` | The defect in one sentence |
@@ -187,6 +187,26 @@ In one frontend change, two rounds of review both missed this: the prototype had
 With the rules attached, the reviewer did report some extra "rule violation" items, and those were real issues too. It's just that the sample set measures recall of known defects, not this kind of benefit.
 
 **Lesson**: even a change that looks like "more complete information" needs to be run against the sample set; when judging the result, go by the criterion set in advance, not an interpretation made up on the spot.
+
+### The review was of an uncommitted draft, and not one real issue could be registered
+
+The sample set requires each sample's reviewed version to be in the main branch's history (`intro` in the table above), but the review skill had no step guaranteeing that the reviewed doc was committed; another rule said "don't commit unless the human asks". Counting back, of the 26 requirements docs reviewed in ten days, the 7 already on the main branch all had samples registered; the other 15 were reviews of uncommitted drafts, and none of their real issues could be registered, including 19 from a single doc, lost this way.
+
+**Fix**: before a review starts, check whether the doc under review and its reference material have uncommitted changes; if so, commit just those by path (without pushing), and then dispatch the reviewer. The project owner decided: when the human calls for a review, that counts as agreeing to this one commit. If the human said not to commit, review anyway, and write after the results table: "the reviewed version isn't in the repo; this review's real issues can't be registered". The results table is also followed by the commit that held the reviewed doc at the moment the review was sent.
+
+**Lesson**: to accumulate samples, the process has to guarantee that "the version that was reviewed" can be traced. Two rules that are each reasonable (accumulate samples, don't commit on your own) can block each other at the boundary, and someone has to make an explicit call.
+
+### Swapping in another vendor's model as the reviewer: a tie, and it nearly sent out a token
+
+Someone proposed plugging in another vendor's model (DeepSeek) as a reviewer. It wasn't plugged in directly; first it was compared head to head on a subset of the requirements-review sample set: the same prompts, the same tools, only the model changed, with the criterion fixed before the run and not changed afterwards.
+
+- **The result was a tie, so it wasn't adopted.** On 15 samples, the two sides differed by one or fewer in the gaps each caught that the other missed, and by the criterion set in advance that is a "tie". The other side reported far fewer items per track (a lighter verification burden), but also had fewer hits per single pass. With only 15 samples and the other side run only once, this is a trend only; don't extrapolate.
+- **It nearly sent out a token.** The setup pointed the Claude Code command line at the other side's compatible endpoint and cleared its own credentials from the environment variables. Before connecting for real, a fake endpoint was started locally to capture traffic: in all 3 requests, the auth header carried the Claude login token, not the newly created key. The reason is that under the default configuration directory the command line falls back to the Claude login state in the system keychain, and clearing environment variables doesn't stop that. This time it never connected to the other side, so nothing leaked. The fix is to give the subprocess an empty, separate configuration directory every time, then capture traffic again to confirm that the requests carry only the fake key; then "remove the separate configuration directory" and a few other points were made into mutation checks, each of which goes red.
+
+**Lesson**:
+
+- Before swapping an engine or adding a track, measure on the sample set; set the criterion first and don't change it after the run.
+- Before sending content and requests to a third party, capture traffic once with a fake endpoint and look at what the request **actually** carries. Clearing a few environment variables doesn't mean credentials won't be carried along.
 
 ### A review of this book
 
