@@ -34,6 +34,9 @@ Every English term used for TierSpec's core ideas, fixed once so the whole Engli
 | 验证 | Verification (as a task field); verify | |
 | 存量 | existing / legacy (code, specs) | |
 | 起步的最小组合 | the minimal starting set | |
+| 单子 | ticket | A spec or task file that a change follows |
+| 施工单 | work order | |
+| 请批 | ask for approval | |
 | 受管路径 | managed paths | Paths whose changes count as behavior (code, scripts, hooks, rules); edits there need a tiering declaration |
 | 免定档 | exempt from tiering | Closed list of three: typo / copy / comment |
 | 豁免（声明） | exemption (declaration) | |
@@ -54,6 +57,23 @@ Every English term used for TierSpec's core ideas, fixed once so the whole Engli
 | 记录节 | the Log section |
 | 新增 / 修改 / 废止 | Added / Modified / Removed |
 | 变更快照 | change snapshot |
+
+## Architecture
+
+| 中文 | English | Notes |
+|---|---|---|
+| 产品目标 / 架构目标 | product goal / architecture goal | `G1`… / `AG1`… (topic), `M1`… (module) |
+| 四问 | the four questions | |
+| 唯一入口 / 只有一份 / 扩展机制 / 依赖方向 | single entry point / only one copy / extension mechanism / dependency direction | |
+| 带存量白名单 / 已落 / 仅文字 | with an allowlist of existing violations / in place / text only | The three guard statuses |
+| 终态全景图 | end-state map | |
+| 最优方案 / 架构降级 / 采用方案 | optimal design / architecture downgrade / adopted design | The three blocks of a design |
+| 架构影响 | architecture impact | The first section of a design |
+| 架构变更 | architecture change | |
+| 架构债 | architecture debt | |
+| 架构体检 | architecture health check | |
+| 模块级架构评审 | module-level architecture review | |
+| 确认栏 | confirmation column | |
 
 ## PRD
 
@@ -109,6 +129,8 @@ Every English term used for TierSpec's core ideas, fixed once so the whole Engli
 | 指路 | point to it (a pointer, not a copy) |
 | 副本漂移 | the copies drift (drift) |
 | 改三漏一 | "changed three, missed one" |
+| 公共层 | shared layer | `playbook/` |
+| 软链 | symlink | |
 | 现测 | check live (state how to measure it now, not the number) |
 | 增删门槛 | the bar for adding and removing rules |
 
@@ -143,6 +165,12 @@ Every English term used for TierSpec's core ideas, fixed once so the whole Engli
 | 样本集 | sample set |
 | 召回 / 命中 | recall / hits |
 | 整体审查 | full review |
+| 审查者 / 修复方 | reviewer / fixer | |
+| 检查维度 | review dimensions | One file per kind of object: "a set of review dimensions" |
+| 技能包 | skill pack | |
+| 全库体检 | repo-wide rule checkup | |
+| 安全清单 | security checklist | |
+| 差异指纹 | diff fingerprint | |
 | 路（一路审查） | track (a review track) |
 | 命令行一路 / 子代理一路 | CLI track / subagent track |
 | 真问题 / 不必改 / 判不了 | real issue / no change needed / can't tell |

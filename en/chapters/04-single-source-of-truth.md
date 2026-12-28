@@ -49,6 +49,34 @@ Rule files, the entry file, the trigger table and the rule-reading script are ti
 
 Be clear about its limits: **what the machine guards is "the mapping and loading chain aren't broken"; it can't tell whether the content is right.** A rule whose meaning is wrong, or a rule that was changed while the old wording elsewhere wasn't updated to match: a machine can't judge these. They need the periodic checkup below.
 
+### One copy shared by several tools: only symlinks in the shared layer
+
+When several coding agents work in one repo, it's easiest to slip back into the old "mirrors" path (see "Pitfalls we hit" below): copy the rules once for each tool. The author's project did it in two layers in 2026-12:
+
+- **There is only one copy of the shared text**: project facts, red lines and procedure texts are written in a neutral way that carries no single tool's mechanisms (no phrasing that only one of them has, such as "use skill X" or "the hook will block it"), so anyone can read and maintain them.
+- **Each tool manages its own entry**: Claude only looks after its own entry points (`CLAUDE.md`, `.claude/`), which hold the triggers, its own mechanisms and pointers; other tools' entry points are managed by those tools, and Claude doesn't create them, test them or design them on their behalf. In the project owner's words: "Claude manages its own content well and gets the most out of its own toolchain; the common rules belong to the project level, where all agents can read and maintain them."
+
+In practice the texts **don't move**: they remain ordinary files in `.claude/rules/` and `.claude/skills/`, and none of Claude's native loading (always-on at session start, path-scoped delivery, skill invocation, action gates, Chapter 3) changes. A separate shared directory, `playbook/`, which belongs to no tool, is split into three subdirectories by "upheld every time / upheld only when touching certain paths / procedures with fixed steps", and holds **relative symlinks** pointing back to the texts:
+
+```
+playbook/
+├── README.md                  # what goes in each of the three subdirectories, and when to read it
+├── always/language.md       → ../../.claude/rules/language.md
+├── areas/backend-contracts.md → ../../.claude/rules/backend-contracts.md
+└── procedures/
+    ├── git.md               → ../../.claude/skills/git/git-workflow.md
+    └── review/                # the newly written review skill pack, its text kept right here (Chapter 7)
+```
+
+Claude-only sentences that were in the shared text move into Claude-only files. For example, "the bar for adding and removing rules" was split in two: the bar itself is shared text, while "on Claude's side, check for contradictions with `/doctor prompt-audit`, and keep `CLAUDE.md` within 200 lines" lives in a separate rule for Claude only.
+
+Symlinks have two pitfalls to spell out up front, in the shared directory's README:
+
+- **Searches have to follow symlinks.** `git grep`, and `rg` and `grep -r` without extra flags, don't follow them, so searching the shared directory won't find the text; use `rg -L` or `grep -R`.
+- **Edit, stage, commit and diff with the real path.** A diff taken on the symlink path doesn't show changes to the text.
+
+**The layering needs a machine guard too.** The mapping self-test (next section) gains a set of layering checks: apart from the README and the review skill pack, the shared directory may contain only symlinks, all with relative paths pointing to texts that exist, and each text is pointed to by at most one symlink; there are no symlinks inside `.claude/`; Claude-only files may not be pointed to; Claude's entry points don't name other tools; and every file referenced in the review skill pack exists, with pointers that lead somewhere. If a tool replaces a symlink with a copy (back to two copies of the text), or replaces the text with a symlink, the commit goes red. The checks read the **snapshot in the staging area**, not the working tree: a commit whose staged content differs from a clean working tree is still caught.
+
 ### Check for contradictions after changing rules
 
 When you've changed what a rule requires (not just its wording or where it sits), run a cross-file consistency check on the changed files before committing. Newer versions of Claude Code ship a built-in `/doctor prompt-audit <path>` that reports cross-file contradictions and outdated facts (if you've turned off built-in skills, it may not be available; go by the version you're using). Verify each finding before changing anything; if the older statement in a contradiction is a prohibition or a safety rule, hand it to the human to decide, and don't let the agent pick a side itself.
@@ -77,6 +105,16 @@ A single source of truth settles "how many places a rule lives in"; you also hav
 ### A set of rule mirrors, with three copies each drifting on its own
 
 To let different tools read the rules, we once synced several mirrors out of a single source of truth. Before long, the three copies had each been edited separately and contradicted each other; in the end the whole set was deleted, and we went back to "live in one place, point from everywhere else." Later, when we went back over the "changed three, missed one" incidents that kept recurring in the repo, every one of them traced back to copies of the same source.
+
+Four months later, when several more tools were hooked up, what was used was the "only symlinks in the shared layer" approach above: a symlink isn't a copy, so changing one place changes everything; the one case that could really turn it back into a copy (a tool replacing a symlink with a copied file) is left to the layering checks to block.
+
+### The symlinks first pointed the wrong way
+
+The first plan for the multi-host layering was to move the texts into the shared directory and have symlinks in `.claude/` point to them. That way what Claude read would be symlinks, and the plan registered a downgrade specifically for this (always-on rules might not load when started from a subdirectory) and prepared a measurement and a fallback plan in case of failure. On the day the plan was approved, the project owner reversed it: the texts stay where they were in `.claude/`, and the shared directory holds symlinks pointing back.
+
+Reversed, Claude's loading is exactly as before, and the downgrade, the measurement and the fallback plan were all dropped; `git log` history stays where it was, and not one of the two hundred-odd references in the repo to the old paths had to change. The symlinks serve only the other tools; whether they can read them is for those tools to deal with.
+
+**Lesson**: when several tools share one copy, let the one that depends most on native loading read ordinary files, and put the symlinks on the side that doesn't care how files are loaded.
 
 ### A copied gate table missed an item
 

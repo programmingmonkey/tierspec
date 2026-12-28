@@ -66,6 +66,8 @@ Examples of "can't be undone": dropping a column, dropping a table, changing a c
 
 **Who decides**: the agent recommends, the human decides. For A with low risk, the agent can go ahead right after the four-line report; everything else waits for the human. When recommending B, attach the draft right away, so a single reply both sets the tier and approves the plan.
 
+**Exception: if the fix contains an architecture downgrade, report first whatever the tier.** If the optimal approach isn't being followed in order to save cost, and this touches an architecture goal of a module or topic (Chapter 13), then even a low-risk Tier A is reported first and waits for the human to answer item by item; the human's own words go into an "Architecture downgrade" line in the commit message.
+
 ### Step 4: Risk add-ons
 
 | Risk | Includes | Requirements added on top of the tier |
@@ -177,6 +179,7 @@ tasks.md          5 Tasks · 6 Log
   - Data processed through three or more stages, or the same data with several writers: draw a flowchart, with the tables read and written and the trigger timing on each step.
 
   **The diagram is only an index**: nodes use the real names in the code; failure, retry and timeout branches must point to an error-handling entry in the design, and if one can't be pointed to, that's a gap; the existing steps drawn in the diagram are current-state assertions, and their sources still have to be verified. When the diagram and the body disagree, go back to the source code to verify, and at execution time the body wins. One diagram answers one question; split it once it goes past 15 nodes. Before this rule was added in the author's project, 5 design-phase change records were sampled, and 3 of them were a sequence the design had missed; "drawing diagrams catches this earlier" is an inference with no control group, and the thresholds (three or more, 15) were set only by analogy with the scale of the existing rule on drawing user flowcharts on the requirements side.
+- **The design writes "Architecture impact" first, and the approach comes in three blocks.** In designs at Tier B and above, the first section says which modules are touched and whether each architecture goal is upheld; the approach is always split into "optimal design / architecture downgrades / adopted design", and downgrades and architecture changes are confirmed item by item when asking for approval. For why and how, see Chapter 13.
 - **Size and phasing**: past 20 executable tasks, stop and think; past 40, you must split into several specs. Slice vertically by "can ship independently, can be verified independently", not horizontally by "build the tables first, then the endpoints, then the tests". Every phase in the phasing table must state "can it ship independently", and be able to answer "who verifies it, and what do they verify".
 
 ### Mid-execution re-check
@@ -213,7 +216,18 @@ The spec format is held in place by a small lint hooked into pre-commit: are tas
 
 The old spec rules kept getting patched until they reached 37KB, too long to read in one go, and became a file that was "nominally binding, actually impossible to read end to end".
 
-**Fix**: rewrote them as a lean version, about 7KB, that doesn't depend on any particular tool, so any agent reading plain markdown can follow it, paired with a small structure-only lint; the old rules were demoted to apply only to existing specs. To be frank, it slowly grew back with practice, and by 2026-12 it had already reached about 71KB. So one rewrite isn't enough: every time it grows, run it through Chapter 4's bar for adding and removing rules.
+**Fix**: rewrote them as a lean version, about 7KB, that doesn't depend on any particular tool, so any agent reading plain markdown can follow it, paired with a small structure-only lint; the old rules were demoted to apply only to existing specs. To be frank, it slowly grew back with practice, about 71KB in early 2026-12, and about 100KB once the architecture material (Chapter 13) was added. So one rewrite isn't enough: every time it grows, run it through Chapter 4's bar for adding and removing rules.
+
+Once it has grown to this size, the second fix is **not to require reading all of it** (2026-12-26): the spec rules open with a table of "which sections to read at which stage" (below is a two-row excerpt from the author's project's), one row per stage (tiering, writing a B, writing a C's requirements / design / tasks, execution, completion and archiving, shelving and resuming, review), split into two columns, "must read" and "read only if it applies":
+
+```markdown
+| Stage | Must read | Read only if it applies |
+|---|---|---|
+| Tiering (every change in behavior, including A) | §1.1, §1.2 | Bug fix → §5.7, the work-order rules; the fix contains an architecture downgrade → D13 in §5.8 |
+| Writing a C design | §2.2, §2.3, §3, §4.1, §4.3, §4.4, §5.1, §5.2, §5.3, §5.4, §5.5, §5.7, §5.8, §7.2 | First spec of a topic → §2.1; the ticket predates the date existing specs came under management → §6; need examples of how to write it → §8 |
+```
+
+Below the table, four points on using it: the table only governs when to read; whether a rule governs a given ticket is decided by the original text, and sections not listed still apply; when the stage changes, read the new stage's sections; if the text points to another section and that affects this step, follow it, and if unsure, read the whole thing in sections; to fetch, use the rule-reading script to pull by section (Chapter 3, "read large files section by section"). Everywhere the rules used to say "read the spec rules first" now points to this table. A self-test checks that every section number in the table matches a heading.
 
 ### The format lint failed silently four times
 

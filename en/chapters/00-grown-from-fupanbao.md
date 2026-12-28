@@ -31,6 +31,9 @@ It was written from scratch, deployed and operated by one person plus AI: a pnpm
 | 2026-09 | Action gates (read before you act) | Before the first commit or deploy, the matching rules must be read in full, not recalled from memory | 3 |
 | 2026-09 | New spec system | The old spec rules had bloated to 37KB and nobody could read it all; it was rewritten as a lean version (about 7KB) that depends on no particular tool and that any agent can follow by reading plain markdown, plus a lint that checks structure only | 5 |
 | 2026-11 | Engineering contracts | Engineering behavior rules had been mixed into the visual design spec; they were split out, each with a registered machine guard | 9 |
+| 2026-12 | Architecture goals and architecture downgrades | A trading engine topic was split into several specs, each recommending whatever meant "the least change in this spec", and together they forked; changed to writing the optimal design first and confirming every concession made for cost, item by item | 13 |
+| 2026-12 | One set of rules shared by several tools | Several coding agents in use at once; only one copy of the rule text, symlinks in a shared directory, and each tool manages its own entry | 4 |
+| 2026-12 | The review skill pack | The review protocol, review dimensions and scripts written as one thing any agent can follow, with dimensions split across nine kinds of object | 7 |
 
 A snapshot as of 2026-11-10 (not live data): about 7,600 commits, of which about 720 changed the toolchain itself (counted by these paths: the entry file, rules, skills, subagent config, hook wiring and scripts, git hooks, the rule-reading script, spec and doc conventions, engineering contracts, and the master design spec); 37 spec topics completed; 42 engineering contracts registered.
 

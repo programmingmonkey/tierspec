@@ -13,9 +13,10 @@ In this chapter, "main session" means the session that dispatches the reviewers 
 - **The author self-check is mandatory; independent review is called by the human.** Once a Tier C requirements doc, design or task list is written, the author first self-checks it against a checklist. Independent review (dispatching reviewers) happens only when the human says "Review it"; the agent does not run it on its own. The "requirements review" and "code review" on the README flowchart refer to exactly that human-called review. Suggested points for the human to call one: before Tier C requirements (including the PRD) are finalized, before a Tier C design is finalized, and before code is merged.
 - **Independent: don't give the reviewer the context from writing.** Give it only the scope to review, the acceptance criteria, and the reference material (prototype, PRD). Don't tell it "here's how I thought about it" or "here's what I think is fine." Once you do, it reads along your train of thought.
 - **An extra track is only worth it if it actually catches more.** For code and requirements, measurement showed that two different reviewers (different engines, or different angles) miss different things, so they get two tracks. For design review, measurement showed the second track caught nothing extra, so it gets one.
-- **Reviewers only report; the main session verifies each item.** Each item gets one of three verdicts, "real issue / no change needed / can't tell", and **every item must state its basis**, including "no change needed." The main session is often the author, and these two lines of defense (a stated basis for every item, and the human signing off at the end) exist to stop it from excusing itself.
+- **Reviewers only report; the fixer verifies each item.** A review has two sides: the reviewer is read-only and only reports; the fixer does the preparation and dispatch, and after getting the report verifies it, delivers the results table, waits for the human to decide, fixes and leaves a record. The two sides can be different agents, even different vendors' tools. Each item gets one of three verdicts, "real issue / no change needed / can't tell", and **every item must state its basis**, including "no change needed"; every item is checked against the original text, with no spot-checking. The fixer is often the author, and these two lines of defense (a stated basis for every item, and the human signing off at the end) exist to stop it from excusing itself.
 - **Stop once you've delivered the results table.** The human decides which items to fix; the agent does not pick some and start fixing on its own.
-- **Quantify with a sample set.** When the review process (model, prompt, number of tracks) is about to change, run a set of known defects once before and once after, and let the numbers speak, not gut feeling.
+- **Accumulate evidence with a sample set.** Every real issue that a review leads to fixing is registered as a sample. When the review process (model, prompt, number of tracks) is about to change, it can be run once before and once after to compare hits; the author's project later found replay too expensive and made not running it the default, relying only on evidence slowly accumulated through daily registration (see below).
+- **Write the process as one thing any agent can follow.** The author's project uses several coding tools at once, so the review protocol, review dimensions, report skeleton and scripts all live in a shared directory that belongs to no tool (Chapter 4); Claude Code's review skill keeps only "how to dispatch and which engine to call", and points to the texts.
 
 ## In practice
 
@@ -25,7 +26,7 @@ In this chapter, "main session" means the session that dispatches the reviewers 
 |---|---|---|
 | CLI track | Run `/code-review` in a separate command-line process | It's the official issue-finding engine (built into newer versions of Claude Code; check your version). **Run it in a separate process**, not from inside a subagent (see "Pitfalls we hit" below) |
 | Subagent track | A fresh read-only reviewer subagent with a fixed prompt template | It goes and reads callers and consumers, and its blind spots differ from the CLI track's |
-| Third track (as needed) | `/security-review` | Run only when the change touches permissions or authentication. The command decides its own review scope, so before running it, check which commits it will cover |
+| Third track (as needed) | One more review subagent that reviews only against the security checklist | Dispatched only when the change touches permissions or authentication, with the same scope as the other two tracks; for the checklist, see "Security: the basic level" below. This track in the author's project used to run the built-in `/security-review`, whose review scope the command decides itself; on 2026-12-25 it was replaced by a subagent working from the project's own checklist |
 
 The case for two tracks comes from one small measurement: using 6 defects later confirmed to be real as samples, one fresh-subagent review hit 5, while three more follow-up reviews hit only 1 between them; `/code-review` hit 4; and the two methods missed different things. The sample is too small and the gap is within noise. This is the reason for choosing two tracks, not a settled conclusion.
 
@@ -101,7 +102,7 @@ Requirements docs (PRDs, the requirements part of a spec) also get two tracks, b
 | Track | Checks only |
 |---|---|
 | Wording and completeness | Whether each acceptance criterion can be judged only one way; values and boundaries; missing states; error paths; whether open questions have a default; leftover placeholders. When there is reference material, also check consistency with the PRD's decisions and the prototype. **Check every command** in the tasks and verification one by one: does the command exist in that package, do the rules and gates allow the agent to run it, is it already clean when run on unchanged code (existing warnings, a red baseline), and would following it cause harm (hitting production, getting banned) |
-| Premises and evidence | Only the doc's claims about the **current state** ("reuse the existing X", "Y already exists", definitions, orders of magnitude, field formats), each checked back against the source code and production data. Also list **all the states**: for every async process, point in time and case of missing data the doc touches (still computing, queued, failed, no previous copy, a single item missing), go to the source to see which states can actually appear, and check one by one whether the doc says what is displayed in that state |
+| Premises and evidence | The doc's claims about the **current state** ("reuse the existing X", "Y already exists", definitions, orders of magnitude, field formats), each checked back against the source code and production data; then **work backwards from the proposed change** to the current-state conditions it depends on but the doc doesn't state: for new writes, scheduled jobs and endpoints, go to the source to check the ordering against existing mechanisms, completion conditions, and applicable contracts and guards, and report what's missing as a gap (for a PRD, work backwards only to the current state that the user-visible rules depend on). Also list **all the states**: for every async process, point in time and case of missing data the doc touches (still computing, queued, failed, no previous copy, a single item missing), go to the source to see which states can actually appear, and check one by one whether the doc says what is displayed in that state |
 
 Two deliberate constraints:
 
@@ -118,8 +119,64 @@ The template's key points follow the same thinking as the code review template:
 - It checks two things: first, walk through the doc itself, then cross-check it for consistency with the requirements and the PRD; second, re-check the design's claims about the current state (evidence, "reuse the existing", lists of callers, orders of magnitude) against the source code and production.
 - Report only issues of the kind "implementing it this way will cause trouble" or "two independent implementers following it would build different things." For each item give the location, the original text, a failure scenario, the fix, and confidence.
 - End with a separate section, "Verified and unverified assumptions."
+- **Operational readiness** (added 2026-12-25): when the change falls on an intraday path (real-time collection, live-monitoring polling and read endpoints, intraday scheduled jobs), intraday load must be checked: pick metrics by the path changed, and estimate the added queries, polling and computation against peaks and headroom measured the same way; where there is no applicable metric, say what's missing and who is to judge it, and don't borrow another path's thresholds. Monitoring alerts and switches are checked in only two cases: higher intraday load, and anything involving payments. Rollback isn't checked: the project owner decided "don't add too much redundancy".
+- When the design has an "Architecture impact" section (Chapter 13), also check against the architecture review dimensions: whether what's written matches the body of the design, whether the architecture changes that should be listed are listed, and whether it stopped where it should have.
 
 **Order relative to the human's review**: Chapter 5 requires that in Tier C, after each doc is written, work stops until the human reviews it. The suggested order: the author self-checks, then hands it to the human; if the human wants an independent review, they call one, and the review results, once verified, go to the human together with the edits; it counts as passed only when the human says "go on to the next one." A review cannot replace the human's own review.
+
+### Choose review dimensions by what is being reviewed
+
+"Review" isn't one thing. The author's project splits it into nine kinds of object, each with a set of review dimensions (a short file saying what to check, how to check it, and the source); the reviewer reads the ones matching the object:
+
+| Object | What the review dimensions cover |
+|---|---|
+| Changes to code, scripts, config and tests | Report only issues that affect correctness, violate acceptance criteria or violate a module's architecture goals; for anything touching permissions or authentication, also read the security checklist |
+| Requirements: PRDs, a spec's requirements | The two tracks' criteria above |
+| Technical designs, task lists | The design review criteria above, plus operational readiness; with "Architecture impact", plus the architecture checks |
+| Tickets written in one file (Tier B spec, engineering-task ticket) | The requirements part by the requirements criteria, the design and task parts by the design criteria |
+| Changes to rules, skills and process files | Cross-file contradictions, outdated facts, whether the self-test was run, whether those with steps can be followed (Chapter 4) |
+| A module's current architecture | Check against the goals one by one, and find unregistered concessions (Chapter 13) |
+| Prototype and interface design | Gather evidence, take screenshots, score against the visual language (Chapter 10) |
+| Security | Read only when touching permissions, authentication or payments; see the next section |
+| Repo-wide rule checkup | Not aimed at any one change: go through all the rules one by one against the dimensions for rules; called by the human after switching models or after a batch of rules has been changed separately |
+
+A change spanning several kinds reads several. Every item in each set of dimensions carries its source: which missed-issue sample, which incident, or the day the human decided it.
+
+**How review dimensions grow.** The bar for adding a check is the same as for adding a rule (Chapter 4): the same kind of miss happens a second time, or happens only once but at high cost; and the existing dimensions don't already have it (ones that exist and were still missed are listed separately, to show that the problem isn't a missing item). "The same kind" is grouped by "which extra check would have found it", not by the module where it went wrong. Produce a list first, and add only after the human decides. The source gives only the sample's line number, not the defect itself: reviewers read the review dimensions, and writing the defect there would be handing them the answer during replay.
+
+### Security: the basic level, read only when touching permissions, authentication or payments
+
+The criterion the project owner set is "the product has few users for now, basic security is enough", with no spreading beyond that. So the security checklist is read in only two places: when a code change touches login, sessions, authorization and access control (opening a new port, admin console or third-party service with a login or password counts too), and when a design touches authentication or payments. Merely changing membership, operations endpoints or raw SQL without touching any of the above doesn't call for it.
+
+The checklist has eight items: login and credentials, sessions and tokens, access control, external input reaching an interpreter, validation and business steps, keys and encryption, sensitive data exposure, plus one from the project's own incident: for a newly opened external port, admin console or third-party service, check default passwords, public exposure and rate limiting. Each item ends with the matching OWASP ASVS 5.0 requirement numbers; ASVS is used only to check for omissions, trimmed to "basic security". The text is adapted from Anthropic's open-source security review prompt (MIT license, copyright notice retained).
+
+The method is particular about order: **find everything first, then filter item by item.** List everything suspicious first, without deleting while searching; once listed, go back to the source for each one, answering three questions: can the attack path be written out (who, coming in from where, getting what); can a specific location be pointed to; is there a clear fix. Delete those with no writable attack path. Report only what this change introduces, or what was out of reach before and is now reachable; existing issues that weren't touched aren't reported, the one exception being real credentials committed to the repo. There's no score threshold: if the attack path can be written but some premise is unverified, mark the confidence "possible" and report it anyway.
+
+### Review as a skill pack: steps, scripts, and when to stop
+
+The protocol, review dimensions, report skeleton and a few read-only scripts are kept in one directory, as a skill pack that depends on no particular tool. A review takes nine steps:
+
+| Step | Who | What |
+|---|---|---|
+| 1 | Fixer | List the files to review and the reference material |
+| 2 | Fixer | Preparation: commit anything uncommitted by path first (see "Pitfalls we hit" below) |
+| 3 | Fixer | Settle the actual scope and check that no file is missing |
+| 4 | Reviewer | Review by the general requirements plus the matching review dimensions |
+| 5 | Reviewer | Write the report following the skeleton |
+| 6 | Fixer | Check the version, verify item by item, deliver the results table |
+| 7 | Fixer | **Stop**, and wait for the human to say which items to fix |
+| 8 | Fixer | Fix one at a time, verify that one right after fixing it, and leave a record |
+| 9 | Fixer | Judge once whether a sample can be registered; if a miss was registered, consider whether the review dimensions need an addition |
+
+When the human only calls for a review and not for handling it, stop after step 7.
+
+A few read-only scripts take over the mechanical work that is easy to get wrong:
+
+- **Fix the scope**: given commit markers and the files to review, compute the commit range `<left>..<right>`, and check that no other commits are mixed into the range and not one file is missing. If it doesn't match, the review doesn't start.
+- **Compute a diff fingerprint**: give uncommitted files a fingerprint and paste it into the report header; compute it again when verifying, and if it doesn't match, what was reviewed and what's in front of you aren't the same version, so relocate each finding before verifying.
+- **Check report fields**: whether each finding has its location, original text, failure scenario, fix and confidence.
+
+The scripts share one set of exit codes: 0 means passed; 1 means it doesn't match; 2 means wrong usage or environment, can't judge; **exiting 0 with no output at all means it didn't run**. The last two cannot be taken as passing. When what's under review is these scripts themselves, run them with the version already confirmed on the main branch, not the one under review.
 
 ### Quantifying review with a sample set
 
@@ -138,7 +195,7 @@ The template's key points follow the same thinking as the code review template:
 
 **Scoring hits**: score automatically first, then review by hand. The automatic criterion: some item reported by the review falls in the sample's file and is within ±30 lines of it, or matches any keyword. Automatic scoring is only a first pass and counts near misses too, so always report numbers as "auto-scored N/M, K/M after manual review."
 
-Before and after changing the review process, run once each on the sample set and compare hits. The author's project has two baselines (measured 2026-11):
+Before and after changing the review process, you can run once each on the sample set and compare hits. The author's project has two baselines (measured 2026-11, to be read only as history):
 
 | Sample set | What it measures | Runs per set | Baseline (after manual review) | Total cost of this baseline |
 |---|---|---|---|---|
@@ -149,6 +206,9 @@ A few lessons:
 
 - **Single runs vary a lot.** For requirements review, "hit in at least one run" and "hit in both runs" differ by more than a factor of two, so when comparing process changes, run each side at least twice.
 - **A difference of a few items may just be noise.** Out of 32 samples, a gap of two or three items in a single comparison says nothing about better or worse; what it can tell you is "no improvement seen" (see "Pitfalls we hit" below).
+- **Later it stopped being run.** One replay costs tens of dollars and hundreds of thousands of tokens, and what comes out is often within noise. On 2026-12-16 the project owner decided: changing the review process doesn't run a replay comparison by default; it is run only when the human names it, with the estimated cost reported first; evidence accumulates slowly from samples registered in daily review, and once enough missed samples (`found_by: none`) have piled up, whether to add a check is decided as in "How review dimensions grow" above.
+
+The sample set is still useful: it is the running ledger of "what review missed". After a new check is added, see whether existing samples now leak the answer as a result (a reviewer can state the defect directly from the newly added item); those that do are put on the exclusion list in the replay notes, and the samples aren't deleted.
 
 ### After receiving review feedback
 

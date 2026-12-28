@@ -53,13 +53,13 @@ The master spec covers component specs and how tokens are used (how tall this bu
   | One meaning, one hue | One meaning, one hue; key states have a second channel besides color |
   | Up/down colors mean only up/down | The industry's conventional direction colors are not lent to any other meaning |
   | A few density levels | Only two or three density levels, uniform within a panel |
-  | Hierarchy uses only four means | Only font weight, font size, text darkness, and surface lightness |
+  | Hierarchy uses five means | Font weight, font size, text darkness and surface lightness, plus registered diffuse shadows; panels on high-density live-monitoring pages use no shadows |
   | Motion only expresses state | Only changes triggered by user actions may be animated, and exits are faster than entrances |
   | One active-state style site-wide | Selected and active styles are the same across the whole site |
   | The interface explains itself | The only always-visible text is data, action names and states; words that explain the interface are first designed away, and what can't be is moved into a hover hint; at most one always-visible sentence per panel |
 
-- **Prohibitions**: styles that are explicitly unwanted.
-- **The "AI default look" blacklist**:
+- **Prohibitions**: styles that are explicitly unwanted. The author's project now has only two left: large corner radii beyond the radius scale; glitch neon and marketing-landing-page layouts. The former "frosted glass, translucency, glowing shadows" and "soft neumorphism" were both deleted on 2026-12-08 (see "Pitfalls we hit" below).
+- **The "AI default look" blacklist**: below is the one the author's project started with. On 2026-12-08 the project owner cleared the whole table, leaving only the header, "add to it when we run into something"; for why, see "Pitfalls we hit" below. At the start it was still useful: block the most common looks first, and delete rows one by one as the human changes their mind.
   
   | Look | Why it doesn't work in a tool-style UI | Replace with |
   |---|---|---|
@@ -74,6 +74,7 @@ The master spec covers component specs and how tokens are used (how tall this bu
   
 - **Good and bad samples**: point out which part of the product is a good example and which is a bad one, and why.
 - **Known conflicts**: when the visual language and the master spec conflict, log it here for the human to decide; neither side wins by default.
+- **Compatibility scope**: the author's project doesn't specifically optimize for mobile browsers, but holds two floors: no horizontal scrolling at a width of 375px, and touch targets no smaller than 44×44px (set on 2026-12-26). "Not specifically optimized" doesn't mean "broken is fine"; writing the floor as numbers that can be judged right or wrong gives review something to check.
 
 ### Axis table: what's fixed, what's free
 
@@ -210,6 +211,22 @@ A few things to keep apart:
 
 **Lesson**: which axes are open in exploration is the human's preference, and it swings back and forth. Write it all in one axis table, so that when it swings only that one place changes; treat both opening up and pulling back as an experiment that can be undone.
 
+### The blacklist was removed item by item, and finally cleared
+
+The "AI default look" blacklist was almost entirely collected from upstream design skills and methodologies, and every row had a source. It ran into the project owner's own preferences one after another:
+
+- On 2026-12-02, after seeing a note prototype with "colored bars on the left side" (a blue or yellow bar at the left of each row to tell stocks and themes apart), the project owner said: "I think the rules have a problem; I like this design style." The row "A thick colored bar on the left of a card" was deleted.
+- From late November to early December, three panels in turn were set in their requirements to "a bordered module with its own title band inside the card" or "containers with thin lines and rounded corners inside the panel", and each had to be registered in the visual language as an exception to "cards inside cards".
+- On 2026-12-08, the converged version of the panel frame settled on a diffuse shadow for the second-level navigation. That same day the project owner decided three things in a row: shadows are allowed (only high-density panels on live-monitoring pages don't use them); materials are no longer prohibited; the whole blacklist is cleared, "add to it when we run into something".
+
+A few things to keep apart:
+
+- [fact] The only words given at the clearing were "add to it when we run into something": rows such as gradient text and decorative motion were deleted along with the whole table, and for a look to be banned in future, the human decides and adds a row.
+- [inference] The upstream blacklists target generic interfaces that "look AI-made at a glance"; for a tool that one person uses every day and has clear tastes about, it collided with the person's preferences more often than it actually stopped a bad design. How many times it did stop one was never counted.
+- [fact] The treatments removed from the list still may only take values from registered tokens (shadows must use shadow tokens too); what was opened up is "may it be used", not "any value you like".
+
+**Lesson**: prohibitions collected from upstream are someone else's trade-offs. The second time a prohibition is overturned by the human's choice, ask whether it should still be there; and a list of registered exceptions that keeps getting longer is itself a signal. After the prohibitions are cleared, the token layer still governs values.
+
 ## Sources and comparisons
 
 ### Which skills and design ideas
@@ -229,14 +246,14 @@ This design system wasn't written out of thin air. When the author's project reb
 
 | Source | Viewpoint taken | Which principle it landed in |
 |---|---|---|
-| [impeccable](https://github.com/pbakaus/impeccable) | The "working interface" mode: scannable, consistent, and predictable over expressive; brand shows in precise details; headline numbers come with their recent history; motion only expresses state; consistent wording for states, with the accent color reserved for the primary action and the current selection; a set of detection rules for AI looks (cards in cards, gradient text, colored side bars, always-on pulsing dots) | Overview; Every field is useful and has a baseline; Hierarchy uses only four means; Motion only expresses state; One active-state style site-wide; the AI default look blacklist |
-| [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) | Every state needs to be designed | The blacklist's "empty states that just say No data" |
+| [impeccable](https://github.com/pbakaus/impeccable) | The "working interface" mode: scannable, consistent, and predictable over expressive; brand shows in precise details; headline numbers come with their recent history; motion only expresses state; consistent wording for states, with the accent color reserved for the primary action and the current selection; a set of detection rules for AI looks (cards in cards, gradient text, colored side bars, always-on pulsing dots) | Overview; Every field is useful and has a baseline; Hierarchy uses five means; Motion only expresses state; One active-state style site-wide; the AI default look blacklist (cleared 2026-12-08) |
+| [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines) | Every state needs to be designed | The blacklist's "empty states that just say No data" (deleted when the blacklist was cleared; the reason for an empty state and the next step are still among the things that "may not be deleted on the grounds of 'the interface explains itself'") |
 | NN/g: [preattentive processing](https://www.nngroup.com/articles/dashboards-preattentive/), [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/), [animation duration](https://www.nngroup.com/articles/animation-duration/) | Position and length are the strongest visual channels; color is for distinguishing categories and for emphasis, not for expressing magnitude; disclosure beyond two levels has low usability, so the commonly used goes on the first layer; the more common an animation, the shorter it is, and entrances are slightly longer than exits | One focus per panel; What goes in a panel; Motion only expresses state |
 | [IBM Carbon data dashboards](https://www.carbondesignsystem.com/building-blocks/data-visualization/dashboards) | The most important data gets the strongest contrast and the largest area; use whitespace to express relationships | Fixed-layout pages have a clear primary; Like things alike; group with whitespace first |
 | [Apple HIG: Color](https://developer.apple.com/design/human-interface-guidelines/color) | Don't use the same color to mean different things; don't rely on color alone to distinguish | One meaning, one hue |
 | [WCAG 1.4.1 Use of Color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html) | There must be a visible alternative besides color | One meaning, one hue |
 | [Tufte's sparkline theory](https://www.edwardtufte.com/notebook/sparkline-theory-and-practice-edward-tufte/) | Maximum data, minimum design; use a normal-range band as the baseline; heavy borders weaken the content | Every field is useful and has a baseline; Like things alike; group with whitespace first |
-| [Linear's UI redesign write-up](https://linear.app/now/how-we-redesigned-the-linear-ui) | Reduce visual noise in a redesign and return to a more neutral palette | Hierarchy uses only four means |
+| [Linear's UI redesign write-up](https://linear.app/now/how-we-redesigned-the-linear-ui) | Reduce visual noise in a redesign and return to a more neutral palette | Hierarchy uses five means |
 | [Refactoring UI](https://refactoringui.com/previews/labels-are-a-last-resort) | Labels are a last resort: don't write one when format and context can explain | The interface explains itself |
 | NN/g: [Ten usability heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/) No. 8, [tooltips](https://www.nngroup.com/articles/tooltip-guidelines/), [reducing clutter in charts](https://www.nngroup.com/articles/clutter-charts/) | Don't include irrelevant or rarely needed information; information needed to complete a task doesn't go in a tooltip; direct labels beat legends | The interface explains itself |
 | [GOV.UK text input component](https://design-system.service.gov.uk/components/text-input/) | Hint text is limited to one sentence | The interface explains itself |
